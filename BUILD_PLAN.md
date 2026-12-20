@@ -29,52 +29,256 @@ Arabic plurals via one shared helper (قطعة واحدة، قطعتين، 3 ق�
 
 ---
 
-## 2. Core data model
+## 2. Database schema (PostgreSQL)
 
-**Rule: stock is never edited directly. Every change is a new row in `stock_movements`.**
+**Rule: stock is never edited directly. Every change is a new row in `stock_movements`; `products.on_hand` is only a cache updated in the same transaction.**
 
-```
-users            id, username, password_hash, display_name, role (owner|employee), active
-user_permissions user_id, can_sell, can_daily_close, can_purchase, can_add_products, can_return,
-                 can_stock_count, can_view_costs                 -- matches the employees screen
+This is the target schema. Once the Drizzle schema exists in `src/server/db/`, that code is the source of truth and this section is kept in step with it.
 
-products         id, name, category, default_price, min_price, created_at
-product_barcodes barcode (UNIQUE), product_id          -- exact barcode can never duplicate
-product_stock    product_id, on_hand, avg_cost         -- cached; updated in the same transaction as the movement
+Conventions:
+- Primary keys are `uuid`. Sales get their id **on the device**, so a sale sent twice (offline retry) is stored once.
+- Money is `integer` **piasters** (1 EGP = 100). Quantities are `integer` pieces.
+- Times are `timestamptz`; "a day" means the Cairo calendar day (`Africa/Cairo`).
+- Nothing is deleted: rows are corrected by new rows. Human numbers (`S-0001`, `P-0001`…) come from the `number` column.
 
-suppliers        id, name, area?, phone?, notes?, active          -- the shop/trader we buy from
-purchases        id, supplier_id (required), paid_from (drawer|outside), created_by, created_at, total,
-                 idempotency_key (UNIQUE)
-purchase_lines   purchase_id, product_id, qty, unit_cost
-
-sales            id, created_by, created_at, total, cash_received, idempotency_key (UNIQUE)   -- cash only in v1
-sale_lines       sale_id, product_id, qty, unit_price, unit_cost_snapshot,
-                 flags (below_min_price, stock_went_negative)          -- immutable
-
-returns          id, sale_id, created_by, created_at, reason
-return_lines     return_id, sale_line_id, qty, resellable, refund_amount, unit_cost_snapshot
-
-daily_closes     id, day, opening_float, expected_cash, counted_cash, difference, reason?, float_left,
-                 closed_by, closed_at
-
-stock_counts     id, created_by, created_at, status
-stock_count_lines count_id, product_id, recorded_qty, actual_qty, reason
-
-price_history    id, product_id, kind (cost|sell), price, min_price?, supplier_id?, source (opening|purchase|manual),
-                 ref_id?, reason?, created_by, created_at      -- append-only; one row per change
-
-stock_movements  id, product_id, qty_delta, type (opening|purchase|sale|return|damage|adjustment),
-                 ref_table, ref_id, unit_cost, created_by, created_at        -- append-only ledger
-audit_log        id, user_id, action, entity, entity_id, details, created_at
+```mermaid
+erDiagram
+  users ||--o{ sessions : has
+  suppliers ||--o{ purchases : "sold us"
+  purchases ||--|{ purchase_lines : contains
+  sales ||--|{ sale_lines : contains
+  sales ||--o{ returns : "returned from"
+  returns ||--|{ return_lines : contains
+  sale_lines ||--o{ return_lines : "returned"
+  stock_counts ||--|{ stock_count_lines : contains
+  products ||--o{ purchase_lines : ""
+  products ||--o{ sale_lines : ""
+  products ||--o{ stock_count_lines : ""
+  products ||--o{ stock_movements : "stock ledger"
+  products ||--o{ price_history : "price ledger"
+  suppliers ||--o{ price_history : "cost from"
+  users ||--o{ sales : "created_by"
+  users ||--o{ daily_closes : "closed_by"
 ```
 
-Owner alerts are not a table: they are read from sale-line flags, stock-count differences and daily-close differences.
+```sql
+create type user_role     as enum ('owner', 'employee');
+create type movement_type as enum ('opening', 'purchase', 'sale', 'return', 'adjustment');
+create type price_kind    as enum ('cost', 'sell');
+create type price_source  as enum ('opening', 'purchase', 'manual');
+create type paid_from     as enum ('drawer', 'outside');
+create type count_status  as enum ('draft', 'confirmed');
 
-Costing: **weighted average** (`avg_cost` recalculated on each purchase; sales snapshot it).
+-- People ------------------------------------------------------------------
+create table users (
+  id               uuid primary key default gen_random_uuid(),
+  username         text not null unique,
+  display_name     text not null,
+  password_hash    text not null,                 -- argon2
+  role             user_role not null default 'employee',
+  active           boolean not null default true, -- deactivate, never delete
+  -- permissions (the owner can always do everything)
+  can_sell         boolean not null default true,
+  can_daily_close  boolean not null default true,
+  can_purchase     boolean not null default false,
+  can_add_products boolean not null default false,
+  can_return       boolean not null default false,
+  can_stock_count  boolean not null default false,
+  can_view_costs   boolean not null default false,
+  created_at       timestamptz not null default now()
+);
+
+create table sessions (
+  id         text primary key,                   -- SHA-256 of the cookie token
+  user_id    uuid not null references users,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+-- Catalog -----------------------------------------------------------------
+create table suppliers (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null unique,
+  area       text,
+  phone      text,
+  notes      text,
+  active     boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table products (
+  id               uuid primary key default gen_random_uuid(),
+  name             text not null,
+  category         text,
+  barcode          text unique,                  -- optional; an exact duplicate is refused
+  default_price    integer not null check (default_price >= 0),
+  min_price        integer not null check (min_price >= 0),
+  on_hand          integer not null default 0,   -- cache of stock_movements; may go below 0
+  avg_cost         integer not null default 0,   -- weighted average
+  last_cost        integer,                      -- last purchase/opening unit cost
+  last_supplier_id uuid references suppliers,
+  created_at       timestamptz not null default now()
+);
+create index products_name_idx on products (lower(name));
+
+create table price_history (                     -- append-only, one row per change
+  id          uuid primary key default gen_random_uuid(),
+  product_id  uuid not null references products,
+  kind        price_kind not null,               -- cost | sell
+  price       integer not null check (price >= 0),
+  min_price   integer,                           -- sell rows only
+  supplier_id uuid references suppliers,         -- cost rows only
+  source      price_source not null,             -- opening | purchase | manual
+  source_id   uuid,                              -- purchase_line id for purchase rows
+  reason      text,                              -- required for manual rows
+  created_by  uuid not null references users,
+  created_at  timestamptz not null default now()
+);
+create index price_history_product_idx on price_history (product_id, created_at);
+
+-- Purchasing --------------------------------------------------------------
+create table purchases (
+  id          uuid primary key default gen_random_uuid(),
+  number      serial unique,                     -- P-0001
+  supplier_id uuid not null references suppliers,
+  paid_from   paid_from not null,                -- drawer money counts in the daily close
+  total       integer not null check (total >= 0),
+  note        text,
+  created_by  uuid not null references users,
+  created_at  timestamptz not null default now()
+);
+
+create table purchase_lines (
+  id          uuid primary key default gen_random_uuid(),
+  purchase_id uuid not null references purchases,
+  product_id  uuid not null references products,
+  qty         integer not null check (qty > 0),
+  unit_cost   integer not null check (unit_cost >= 0)
+);
+
+-- Sales -------------------------------------------------------------------
+create table sales (
+  id            uuid primary key,                -- made on the device; same id = same sale
+  number        serial unique,                   -- S-0001, given when the server receives it
+  total         integer not null check (total >= 0),
+  cash_received integer not null check (cash_received >= 0),  -- cash only in v1
+  created_by    uuid not null references users,
+  created_at    timestamptz not null,            -- when it was sold (device time)
+  received_at   timestamptz not null default now()  -- when the server got it
+);
+
+create table sale_lines (
+  id                  uuid primary key,
+  sale_id             uuid not null references sales,
+  product_id          uuid not null references products,
+  qty                 integer not null check (qty > 0),
+  unit_price          integer not null check (unit_price >= 0),  -- the agreed price
+  unit_cost           integer not null,          -- avg_cost snapshot, set by the server
+  below_min_price     boolean not null default false,  -- flag, never a block
+  stock_went_negative boolean not null default false   -- flag, never a block
+);
+
+create table returns (
+  id         uuid primary key default gen_random_uuid(),
+  number     serial unique,                      -- R-0001
+  sale_id    uuid not null references sales,
+  reason     text not null,
+  created_by uuid not null references users,
+  created_at timestamptz not null default now()
+);
+
+create table return_lines (
+  id           uuid primary key default gen_random_uuid(),
+  return_id    uuid not null references returns,
+  sale_line_id uuid not null references sale_lines,  -- total returned ≤ qty sold (checked in code)
+  qty          integer not null check (qty > 0),
+  resellable   boolean not null,                 -- false = damaged: no stock back, cost is a loss
+  refund       integer not null check (refund >= 0),  -- cash out of the drawer
+  unit_cost    integer not null                  -- copied from the sale line
+);
+
+-- Inventory control -------------------------------------------------------
+create table stock_counts (
+  id           uuid primary key default gen_random_uuid(),
+  number       serial unique,                    -- C-0001
+  status       count_status not null default 'draft',
+  created_by   uuid not null references users,
+  created_at   timestamptz not null default now(),
+  confirmed_at timestamptz
+);
+
+create table stock_count_lines (
+  id           uuid primary key default gen_random_uuid(),
+  count_id     uuid not null references stock_counts,
+  product_id   uuid not null references products,
+  recorded_qty integer not null,                 -- on_hand when counted
+  actual_qty   integer not null check (actual_qty >= 0),
+  reason       text,                             -- required when they differ
+  unique (count_id, product_id)
+);
+
+create table stock_movements (                   -- append-only stock ledger
+  id         uuid primary key default gen_random_uuid(),
+  product_id uuid not null references products,
+  type       movement_type not null,
+  qty_delta  integer not null check (qty_delta <> 0),
+  unit_cost  integer not null,                   -- cost of these pieces
+  source_id  uuid,                               -- purchase_line / sale_line / return_line / stock_count_line id
+  created_by uuid not null references users,
+  created_at timestamptz not null default now()
+);
+create index stock_movements_product_idx on stock_movements (product_id, created_at);
+
+-- Cash --------------------------------------------------------------------
+create table daily_closes (
+  id            uuid primary key default gen_random_uuid(),
+  day           date not null unique,            -- Cairo day; one close per day
+  opening_float integer not null,                -- = previous close's float_left
+  cash_sales    integer not null,                -- snapshot of the day's numbers
+  cash_refunds  integer not null,
+  cash_out      integer not null,                -- purchases paid from the drawer
+  expected      integer not null,                -- opening_float + cash_sales − cash_refunds − cash_out
+  counted       integer not null,
+  reason        text,                            -- required when counted ≠ expected
+  float_left    integer not null,                -- stays in the drawer for tomorrow
+  closed_by     uuid not null references users,
+  closed_at     timestamptz not null default now()
+);
+
+-- Owner alerts --------------------------------------------------------------
+-- Alerts are read from: sale_lines flags, stock_count_lines differences, daily_closes differences.
+-- This table only remembers which ones the owner marked as seen.
+create table alert_reviews (
+  id          uuid primary key default gen_random_uuid(),
+  source_type text not null check (source_type in ('sale_line', 'stock_count_line', 'daily_close')),
+  source_id   uuid not null,
+  reviewed_by uuid not null references users,
+  reviewed_at timestamptz not null default now(),
+  unique (source_type, source_id)
+);
+```
+
+What each operation writes (one transaction each):
+
+| Operation | Rows written |
+|---|---|
+| Opening stock | `stock_movements` (opening) + `price_history` (cost, source opening) + `products` cache |
+| Purchase | `purchases` + `purchase_lines` + `stock_movements` (purchase) + `price_history` when the cost changed + `products` cache (on_hand, avg_cost, last_cost, last_supplier_id) |
+| Sale | `sales` + `sale_lines` (cost snapshot + flags) + `stock_movements` (sale, negative) + `products.on_hand` |
+| Return | `returns` + `return_lines` + `stock_movements` (return) **only for resellable** pieces + `products.on_hand` |
+| Stock count confirm | `stock_counts.status` + `stock_movements` (adjustment) for each difference + `products.on_hand` |
+| Price edit | `products` prices + `price_history` (sell, source manual, reason) |
+| Daily close | `daily_closes` |
+
+Weighted average on purchase: `new_avg = (max(on_hand, 0) × avg_cost + qty × unit_cost) ÷ (max(on_hand, 0) + qty)`.
+
+Not in v1: an `audit_log` table — every row already has `created_by`/`created_at`, and stock and prices have their own ledgers.
+
+Costing: **weighted average** (formula above; sales copy `avg_cost` into `sale_lines.unit_cost`).
 
 **Suppliers & price history:** every purchase has one supplier. Opening stock records each product's last supplier and cost from the notebook. A `price_history` row is added when a purchase line's unit cost differs from that product's last cost (with the supplier), and when the owner edits the selling/min price (with a reason). Product page shows the history (table + small chart), last price per supplier, and actual sold prices. Old sales and purchases keep their own prices.
 
-**Sales are never blocked.** A price below the floor, or selling more than recorded stock, is allowed: the app warns, saves the sale, and flags it for the owner (`flags` on the sale line: `below_min_price`, `stock_went_negative`). Negative stock is fixed by the next stock count.
+**Sales are never blocked.** A price below the floor, or selling more than recorded stock, is allowed: the app warns, saves the sale, and flags it for the owner (`sale_lines.below_min_price`, `sale_lines.stock_went_negative`). Negative stock is fixed by the next stock count.
 
 **Offline and sync:**
 - Each device keeps a copy of the catalog, prices and stock in IndexedDB.
