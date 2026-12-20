@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الرصيد الافتتاحي · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="purchase" data-page="opening-stock.html" data-day="الثلاثاء 1 ديسمبر 2026" data-day-en="Tue 1 Dec — first day on the system" data-note="NEW. One-time move from the paper notebook. Saved as an &quot;opening balance&quot; movement, not a purchase, so it does not count as December spending in reports. The cost and supplier entered here start each product's average cost and its price/supplier history.">
+<main class="page">
+  <div class="page-head">
+    <div><h1>الرصيد الافتتاحي</h1><p>انقل اللي في الدفتر للسيستم مرة واحدة بس</p></div>
+  </div>
+  <div class="split">
+    <section class="card">
+      <div class="card-head"><h2>اللي موجود في المحل النهارده</h2><span class="small muted">من الدفتر</span></div>
+      <div class="table-wrap">
+        <table class="t rt" id="os">
+          <thead><tr><th>المنتج</th><th>الكمية</th><th>آخر سعر شراء · اشتريناه منين؟</th><th class="n">الإجمالي</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="main"><span class="cell-prod"><span class="thumb">iO9</span><span>Oral-B iO9<br><span class="small muted" style="font-weight:400">فرشاة كهربائية</span></span></span></td>
+              <td data-label="الكمية"><span class="stepper" data-stepper><button type="button" data-step="-1" aria-label="أقل"><i data-icon="minus" data-size="18"></i></button><input class="q" type="number" min="0" value="0" aria-label="كمية Oral-B iO9"><button type="button" data-step="1" aria-label="أكتر"><i data-icon="plus" data-size="18"></i></button></span></td>
+              <td data-label="آخر سعر · منين"><span class="stack tight" style="width:170px;display:flex"><span class="with-unit" style="display:block"><input class="input c" inputmode="numeric" value="850" aria-label="تكلفة قطعة Oral-B iO9"><span class="unit">ج.م.</span></span><select class="select input" aria-label="اشترينا Oral-B iO9 منين؟" style="min-height:44px;padding-block:6px"><option>النيل للإلكترونيات</option><option selected>مخزن الهدى</option><option>مش فاكر</option></select></span></td>
+              <td class="n lt" data-label="الإجمالي">0 ج.م.</td>
+            </tr>
+            <tr>
+              <td class="main"><span class="cell-prod"><span class="thumb">UG</span><span>Ugreen Tracker<br><span class="small muted" style="font-weight:400">جهاز تتبع</span></span></span></td>
+              <td data-label="الكمية"><span class="stepper" data-stepper><button type="button" data-step="-1" aria-label="أقل"><i data-icon="minus" data-size="18"></i></button><input class="q" type="number" min="0" value="35" aria-label="كمية Ugreen Tracker"><button type="button" data-step="1" aria-label="أكتر"><i data-icon="plus" data-size="18"></i></button></span></td>
+              <td data-label="آخر سعر · منين"><span class="stack tight" style="width:170px;display:flex"><span class="with-unit" style="display:block"><input class="input c" inputmode="numeric" value="120" aria-label="تكلفة قطعة Ugreen Tracker"><span class="unit">ج.م.</span></span><select class="select input" aria-label="اشترينا Ugreen Tracker منين؟" style="min-height:44px;padding-block:6px"><option selected>النيل للإلكترونيات</option><option>مخزن الهدى</option><option>مش فاكر</option></select></span></td>
+              <td class="n lt" data-label="الإجمالي">4,200 ج.م.</td>
+            </tr>
+            <tr>
+              <td class="main"><span class="cell-prod"><span class="thumb">B7</span><span>Braun Thermoscan 7<br><span class="small muted" style="font-weight:400">ترمومتر</span></span></span></td>
+              <td data-label="الكمية"><span class="stepper" data-stepper><button type="button" data-step="-1" aria-label="أقل"><i data-icon="minus" data-size="18"></i></button><input class="q" type="number" min="0" value="2" aria-label="كمية Braun Thermoscan 7"><button type="button" data-step="1" aria-label="أكتر"><i data-icon="plus" data-size="18"></i></button></span></td>
+              <td data-label="آخر سعر · منين"><span class="stack tight" style="width:170px;display:flex"><span class="with-unit" style="display:block"><input class="input c" inputmode="numeric" value="550" aria-label="تكلفة قطعة Braun Thermoscan 7"><span class="unit">ج.م.</span></span><select class="select input" aria-label="اشترينا Braun Thermoscan 7 منين؟" style="min-height:44px;padding-block:6px"><option>النيل للإلكترونيات</option><option selected>مخزن الهدى</option><option>مش فاكر</option></select></span></td>
+              <td class="n lt" data-label="الإجمالي">1,100 ج.م.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <a class="btn btn-outline btn-sm" href="product-new.html"><i data-icon="plus" data-size="18"></i>ضيف منتج من الدفتر</a>
+        <a class="btn btn-ghost btn-sm" href="scan.html"><i data-icon="barcode" data-size="18"></i>امسح باركود</a>
+      </div>
+    </section>
+
+    <aside class="stack">
+      <section class="card">
+        <h2 style="margin-bottom:6px">الملخص</h2>
+        <div class="kv"><span class="k">عدد المنتجات</span><span class="v">3</span></div>
+        <div class="kv"><span class="k">عدد القطع</span><span class="v" id="sumQ">37 قطعة</span></div>
+        <div class="kv total"><span class="k">قيمة البضاعة بالتكلفة</span><span class="v" id="sumV">5,300 ج.م.</span></div>
+        <button class="btn btn-primary btn-block btn-lg" type="button" style="margin-top:14px">احفظ الرصيد الافتتاحي</button>
+      </section>
+      <div class="alert a-info"><i data-icon="truck" data-size="18"></i><span><b>اشتريناه منين؟</b> اكتب آخر مكان اشترينا منه كل منتج وبكام. ده بيبدأ تاريخ الأسعار والمورّدين لكل منتج، فلما السعر يتغير بعد كده هتشوف الفرق. <a href="suppliers.html">المورّدين</a></span></div>
+      <div class="alert a-info"><i data-icon="info" data-size="18"></i><span>ده <b>رصيد افتتاحي</b> مش شراء: مش هيتحسب في مشتريات ديسمبر، بس التكلفة اللي هتكتبها هي اللي هنحسب بيها المكسب بعد كده.</span></div>
+      <div class="alert a-warn"><i data-icon="alert" data-size="18"></i><span>منتج كميته صفر (زي Oral-B iO9) بيتحفظ عادي عشان يفضل في القايمة ونشتري منه تاني.</span></div>
+    </aside>
+  </div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var t = document.getElementById('os');
+  function plural(n) { return Malaz.plural(n).replace('خلصان', '0 قطعة'); }
+  function calc() {
+    var q = 0, v = 0;
+    t.querySelectorAll('tbody tr').forEach(function (r) {
+      var qty = +r.querySelector('.q').value || 0;
+      var cost = +(r.querySelector('.c').value || '').replace(/,/g, '') || 0;
+      r.querySelector('.lt').textContent = Malaz.fmt(qty * cost) + ' ج.م.';
+      q += qty; v += qty * cost;
+    });
+    document.getElementById('sumQ').textContent = plural(q);
+    document.getElementById('sumV').textContent = Malaz.fmt(v) + ' ج.م.';
+  }
+  t.addEventListener('input', calc);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تصدير التقرير · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="reports" data-page="export.html" data-back="reports.html" data-day="الخميس 31 ديسمبر 2026" data-day-en="Thu 31 Dec" data-note="Exports exactly what the report shows for the chosen period, so the file's totals match the screen. Owner-only.">
+<main class="page narrow-page">
+  <div class="page-head"><div><h1>تصدير التقرير</h1><p>نزّل تقرير الشهر عشان تحتفظ بيه أو تبعته</p></div></div>
+  <div class="stack">
+    <section class="card stack">
+      <div class="field"><label for="period">الفترة</label><select class="select" id="period"><option>ديسمبر 2026</option><option>نوفمبر 2026</option></select></div>
+      <div>
+        <div class="label" style="margin-bottom:4px">هيبقى فيه إيه؟</div>
+        <label class="switch"><span>المبيعات والمشتريات<small>كل عملية بالتاريخ والموظف</small></span><input type="checkbox" checked></label>
+        <label class="switch"><span>صافي المبيعات ومجمل الربح<small>1,100 صافي · 150 مجمل ربح</small></span><input type="checkbox" checked></label>
+        <label class="switch"><span>المخزون آخر الفترة<small>50 قطعة · 10,180 ج.م.</small></span><input type="checkbox" checked></label>
+        <label class="switch"><span>نشاط الموظفين<small>بيعات ومرتجعات كل موظف</small></span><input type="checkbox" checked></label>
+      </div>
+      <fieldset style="border:0;padding:0;margin:0" class="stack tight">
+        <legend class="label" style="margin-bottom:8px">نوع الملف</legend>
+        <div class="grid g2">
+          <label class="choice"><input type="radio" name="fmt" checked><span>Excel <span class="ltr">(.xlsx)</span><small>تقدر تعدّل وتحسب</small></span></label>
+          <label class="choice"><input type="radio" name="fmt"><span>PDF<small>للطباعة أو الواتساب</small></span></label>
+        </div>
+      </fieldset>
+    </section>
+    <div class="alert a-ok"><i data-icon="check" data-size="18"></i><span>الأرقام في الملف هي نفس أرقام التقرير بالظبط.</span></div>
+    <div class="grid g2">
+      <a class="btn btn-outline btn-lg" href="reports.html">ارجع للتقارير</a>
+      <button type="button" class="btn btn-primary btn-lg"><i data-icon="download" data-size="20"></i>صدّر التقرير</button>
+    </div>
+  </div>
+</main>
+</body>
+</html>

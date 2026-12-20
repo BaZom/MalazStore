@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المخزون آخر الفترة · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="reports" data-page="inventory-report.html" data-back="reports.html" data-day="الخميس 31 ديسمبر 2026" data-day-en="Thu 31 Dec" data-note="Closing stock after the purchase, sale, return and count: 50 units, 10,180 at cost (weighted average). Selling-price value (15,500) is what it would bring at today's default prices (iO9 was raised to 1,250 on 10 Dec).">
+<main class="page">
+  <div class="page-head">
+    <div><h1>المخزون آخر الفترة</h1><p>اللي فاضل في المحل يوم 31 ديسمبر 2026</p></div>
+    <a class="btn btn-outline btn-sm" href="export.html"><i data-icon="download" data-size="18"></i>صدّر</a>
+  </div>
+  <div class="stack">
+    <div class="grid g3">
+      <div class="card stat"><div class="label">القطع اللي في المحل</div><div class="value">50 <span class="unit">قطعة</span></div><div class="sub">3 منتجات</div></div>
+      <div class="card stat"><div class="label">القيمة بالتكلفة</div><div class="value">10,180 <span class="unit">ج.م.</span></div><div class="sub">متوسط سعر الشراء</div></div>
+      <div class="card stat"><div class="label">القيمة بسعر البيع</div><div class="value">15,500 <span class="unit">ج.م.</span></div><div class="sub">لو اتباع كله بالسعر العادي</div></div>
+    </div>
+
+    <section class="card" style="padding:6px 18px">
+      <div class="table-wrap">
+        <table class="t rt">
+          <thead><tr><th>المنتج</th><th class="n">الكمية</th><th class="n">التكلفة للقطعة</th><th class="n">القيمة بالتكلفة</th><th class="n">سعر البيع</th><th class="n">القيمة بسعر البيع</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="main" style="justify-content:flex-start"><span class="cell-prod"><span class="thumb">iO9</span><span><a class="rowlink" href="product.html">Oral-B iO9</a><br><span class="small muted">فرشاة كهربائية</span></span></span></td>
+              <td data-label="الكمية" class="n">4 قطع</td><td data-label="التكلفة للقطعة" class="n">950</td><td data-label="القيمة بالتكلفة" class="n bold">3,800</td><td data-label="سعر البيع" class="n"><a href="product-history.html" title="اتغير يوم 10 ديسمبر" style="color:inherit">1,250</a></td><td data-label="القيمة بسعر البيع" class="n">5,000</td>
+            </tr>
+            <tr>
+              <td class="main" style="justify-content:flex-start"><span class="cell-prod"><span class="thumb">UG</span><span><a class="rowlink" href="product.html">Ugreen Tracker</a><br><span class="small muted">جهاز تتبع</span></span></span></td>
+              <td data-label="الكمية" class="n">44 قطعة</td><td data-label="التكلفة للقطعة" class="n">120</td><td data-label="القيمة بالتكلفة" class="n bold">5,280</td><td data-label="سعر البيع" class="n">200</td><td data-label="القيمة بسعر البيع" class="n">8,800</td>
+            </tr>
+            <tr>
+              <td class="main" style="justify-content:flex-start"><span class="cell-prod"><span class="thumb">B7</span><span><a class="rowlink" href="product.html">Braun Thermoscan 7</a><br><span class="small muted">ترمومتر · <span class="badge b-low">قليل</span></span></span></span></td>
+              <td data-label="الكمية" class="n">قطعتين</td><td data-label="التكلفة للقطعة" class="n">550</td><td data-label="القيمة بالتكلفة" class="n bold">1,100</td><td data-label="سعر البيع" class="n">850</td><td data-label="القيمة بسعر البيع" class="n">1,700</td>
+            </tr>
+          </tbody>
+          <tfoot><tr><td>الإجمالي · 50 قطعة</td><td class="n" data-label=""></td><td class="n"></td><td class="n">10,180 ج.م. <span class="small muted" style="font-weight:400">بالتكلفة</span></td><td class="n"></td><td class="n">15,500 ج.م. <span class="small muted" style="font-weight:400">بسعر البيع</span></td></tr></tfoot>
+        </table>
+      </div>
+    </section>
+    <p class="small muted">كل المبالغ بالجنيه المصري. التكلفة = متوسط سعر الشراء بعد آخر عملية شراء.</p>
+  </div>
+</main>
+</body>
+</html>

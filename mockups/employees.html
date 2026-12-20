@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الموظفين · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="employees" data-page="employees.html" data-day="الجمعة 5 ديسمبر 2026" data-day-en="Fri 5 Dec" data-note="Owner creates accounts and sets each permission per employee. 'See costs & profit' is off by default. Deactivating keeps all history.">
+<main class="page">
+  <div class="page-head">
+    <div><h1>الموظفين</h1><p>مين يدخل السيستم، وكل واحد يقدر يعمل إيه</p></div>
+    <div class="actions"><button class="btn btn-primary" type="button"><i data-icon="plus"></i>ضيف موظف</button></div>
+  </div>
+  <div class="split list-first">
+    <aside class="stack tight">
+      <a class="prow selected" href="#ahmed"><span class="avatar" style="width:48px;height:48px">أح</span><span class="info"><span class="name">أحمد محمد</span><br><span class="meta">ahmed · آخر دخول النهارده</span></span><span class="badge b-ok">شغّال</span></a>
+      <a class="prow" href="#"><span class="avatar" style="width:48px;height:48px;background:var(--tomato-s)">مع</span><span class="info"><span class="name">محمد عمر</span><br><span class="meta">mohamed · آخر دخول من يومين</span></span><span class="badge b-ok">شغّال</span></a>
+      <div class="empty small">عايز تضيف حد من العيلة؟ دوس "ضيف موظف" واعمله اسم مستخدم وباسورد.</div>
+    </aside>
+    <section class="card" id="ahmed">
+      <div class="row between" style="margin-bottom:8px">
+        <div class="row"><span class="avatar" style="width:56px;height:56px;font-size:18px">أح</span><div><h2>أحمد محمد</h2><p class="small muted">موظف · اسم المستخدم <span class="ltr">ahmed</span></p></div></div>
+        <button class="btn btn-outline btn-sm" type="button"><i data-icon="lock" data-size="18"></i>غيّر الباسورد</button>
+      </div>
+      <h3 style="margin:14px 0 4px">يقدر يعمل إيه؟</h3>
+      <div>
+        <label class="switch"><span>يسجّل بيع<small>يبيع ويحدد السعر مع الزبون</small></span><input type="checkbox" checked></label>
+        <label class="switch"><span>يقفل اليوم<small>يعدّ الدرج آخر اليوم</small></span><input type="checkbox" checked></label>
+        <label class="switch"><span>يسجّل شراء<small>يدخّل بضاعة جديدة</small></span><input type="checkbox"></label>
+        <label class="switch"><span>يضيف منتجات<small>يعمل منتج جديد في الكتالوج</small></span><input type="checkbox"></label>
+        <label class="switch"><span>يسجّل مرتجع<small>يرجّع فلوس لزبون</small></span><input type="checkbox"></label>
+        <label class="switch"><span>يعمل جرد<small>يعدّ البضاعة ويسجل الفرق</small></span><input type="checkbox"></label>
+        <label class="switch"><span>يشوف أسعار الشراء والمكسب<small>مقفولة لكل الموظفين في الأول</small></span><input type="checkbox"></label>
+      </div>
+      <div class="alert a-info" style="margin-top:14px"><i data-icon="info" data-size="18"></i><span>البيع عمره ما بيتمنع: لو أحمد باع تحت الحد أو باع حاجة السيستم شايفها خلصانة، البيعة بتتسجل وبيوصلك تنبيه.</span></div>
+      <div class="row" style="margin-top:18px">
+        <button class="btn btn-primary" type="button">احفظ</button>
+        <button class="btn btn-danger" type="button">وقّف الحساب</button>
+        <span class="small muted">لو وقّفته، عملياته القديمة بتفضل زي ما هي.</span>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الرئيسية · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="home-owner" data-page="home-owner.html" data-day="الجمعة 5 ديسمبر 2026" data-day-en="Fri 5 Dec, evening — after Ahmed's sale" data-note="Owner sees money, profit and alerts. Quick actions first, because most visits are to sell or buy.">
+<main class="page">
+  <div class="page-head">
+    <div><h1>مساء الفل يا صاحب المحل!</h1><p>ده ملخص المحل النهارده</p></div>
+  </div>
+
+  <div class="stack">
+    <div class="grid g4">
+      <a class="tile primary" href="sell.html"><span class="ico"><i data-icon="cart" data-size="24"></i></span><span>بيع<small>سجّل بيعة جديدة</small></span></a>
+      <a class="tile sun" href="purchase.html"><span class="ico"><i data-icon="box" data-size="24"></i></span><span>شراء<small>بضاعة جديدة دخلت</small></span></a>
+      <a class="tile light" href="scan.html"><span class="ico"><i data-icon="barcode" data-size="24"></i></span><span>امسح باركود<small>اعرف أي منتج بسرعة</small></span></a>
+      <a class="tile light" href="daily-close.html"><span class="ico"><i data-icon="cash" data-size="24"></i></span><span>قفل اليوم<small>اعدّ فلوس الدرج</small></span></a>
+    </div>
+
+    <form class="searchbar" action="products.html" role="search">
+      <label class="with-icon"><span class="sr-only">دوّر على منتج</span><i data-icon="search"></i><input class="input" placeholder="دوّر باسم المنتج أو الباركود"></label>
+      <a class="icon-btn dark" href="scan.html" aria-label="امسح باركود"><i data-icon="barcode"></i></a>
+    </form>
+
+    <div class="grid g4">
+      <div class="card stat"><div class="label">مبيعات النهارده</div><div class="value">2,200 <span class="unit">ج.م.</span></div><div class="sub">بيعة واحدة</div></div>
+      <div class="card stat"><div class="label">المفروض في الدرج</div><div class="value">2,700 <span class="unit">ج.م.</span></div><div class="sub">500 أول اليوم + 2,200 كاش</div></div>
+      <div class="card stat"><div class="label">مكسب النهارده</div><div class="value">300 <span class="unit">ج.م.</span></div><div class="sub">مجمل الربح قبل المصاريف</div></div>
+      <div class="card stat"><div class="label">القطع اللي في المحل</div><div class="value">50 <span class="unit">قطعة</span></div><div class="sub">3 منتجات</div></div>
+    </div>
+
+    <div class="split">
+      <section class="card">
+        <div class="card-head"><h2>آخر العمليات</h2><a href="history.html" class="small" style="text-decoration:none">كل العمليات</a></div>
+        <div class="timeline">
+          <div class="tl-item"><span class="tl-dot sale"><i data-icon="cart" data-size="18"></i></span><div style="flex:1"><div class="bold">بيعة · أحمد</div><div class="small muted">Oral-B iO9 · قطعتين · النهارده 2:40 م</div></div><div class="bold tnum">2,200 ج.م.</div></div>
+          <div class="tl-item"><span class="tl-dot buy"><i data-icon="box" data-size="18"></i></span><div style="flex:1"><div class="bold">شراء · صاحب المحل</div><div class="small muted">Oral-B iO9 + Ugreen Tracker · 15 قطعة · 3 ديسمبر</div></div><div class="bold tnum">5,950 ج.م.</div></div>
+          <div class="tl-item"><span class="tl-dot count"><i data-icon="clipboard" data-size="18"></i></span><div style="flex:1"><div class="bold">رصيد افتتاحي</div><div class="small muted">نقلنا الدفتر للسيستم · 37 قطعة · 1 ديسمبر</div></div><div class="bold tnum">5,300 ج.م.</div></div>
+        </div>
+      </section>
+      <aside class="stack">
+        <section class="card">
+          <h2 style="margin-bottom:12px">محتاج انتباهك</h2>
+          <div class="stack tight">
+            <div class="alert a-warn"><i data-icon="cash" data-size="18"></i><span><b>اليوم لسه ماتقفلش.</b> اعدّ الدرج قبل ما تمشي. <a href="daily-close.html">اقفل اليوم</a></span></div>
+            <div class="alert a-warn"><i data-icon="alert" data-size="18"></i><span><b>Braun Thermoscan</b> فاضل منه قطعتين بس.</span></div>
+            <div class="alert a-ok"><i data-icon="check" data-size="18"></i><span>مفيش بيعات تحت الحد النهارده.</span></div>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>المخزون</h2><a href="products.html" class="small" style="text-decoration:none">كل المنتجات</a></div>
+          <div class="kv"><span>Oral-B iO9</span><span class="badge b-ok">3 قطع</span></div>
+          <div class="kv"><span>Ugreen Tracker</span><span class="badge b-ok">45 قطعة</span></div>
+          <div class="kv"><span>Braun Thermoscan</span><span class="badge b-low">قطعتين</span></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</main>
+</body>
+</html>

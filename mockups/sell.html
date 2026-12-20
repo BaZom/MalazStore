@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تسجيل بيع · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="employee" data-nav="sell" data-page="sell.html" data-day="الجمعة 5 ديسمبر 2026" data-day-en="Fri 5 Dec, 2:40 pm" data-note="Try it: change the price below 1,050 or the quantity above 5 — the sale is never blocked, it warns and flags it for the owner. Cash only: type what the customer paid to see the change. Toggle 'Simulate offline' too.">
+<main class="page">
+  <div class="page-head"><div><h1>بيعة جديدة</h1><p>دوّر أو امسح، وحط السعر اللي اتفقت عليه مع الزبون</p></div></div>
+  <div class="split">
+    <div class="stack">
+      <div class="searchbar" role="search">
+        <label class="with-icon"><span class="sr-only">دوّر على منتج</span><i data-icon="search"></i><input class="input" value="Oral-B" dir="auto"></label>
+        <a class="icon-btn dark" href="scan.html" aria-label="امسح باركود"><i data-icon="barcode"></i></a>
+      </div>
+      <section aria-label="نتايج البحث" class="plist" id="results"></section>
+      <div class="section-title"><h2>في السلة</h2><span class="small muted" id="cart-count"></span></div>
+      <section class="stack tight" id="cart" aria-live="polite"></section>
+    </div>
+    <aside class="card stack">
+      <h2>الحساب</h2>
+      <div>
+        <div class="kv"><span class="k">عدد القطع</span><span class="v" id="sum-qty"></span></div>
+        <div class="kv total"><span class="k">الإجمالي</span><span class="v" id="sum-total"></span></div>
+      </div>
+      <div class="field">
+        <label for="received">استلمت من الزبون (كاش)</label>
+        <div class="with-unit"><input class="input tnum" id="received" inputmode="numeric"><span class="unit">ج.م.</span></div>
+        <div class="row" style="gap:6px" id="quick-cash"></div>
+      </div>
+      <div class="kv"><span class="k">الباقي للزبون</span><span class="v" id="change"></span></div>
+      <div id="sum-flags"></div>
+      <div class="alert a-warn only-offline"><i data-icon="wifioff" data-size="18"></i><span>أنت أوفلاين. البيعة هتتحفظ على الجهاز وهتتبعت لوحدها أول ما النت يرجع.</span></div>
+      <a class="btn btn-primary btn-lg btn-block" href="sale-done.html" id="confirm">سجّل البيعة</a>
+      <p class="small muted">سعر المنتج الأساسي مش هيتغير بالبيعة دي.</p>
+    </aside>
+  </div>
+</main>
+<template id="line-tpl">
+  <article class="card stack tight">
+    <div class="row between" style="flex-wrap:nowrap">
+      <div class="row" style="flex-wrap:nowrap;min-width:0"><span class="thumb" data-f="thumb"></span><div style="min-width:0"><div class="bold" data-f="name"></div><div class="small muted"><span data-f="kind"></span> · في المحل <span data-f="stock"></span></div></div></div>
+      <button class="icon-btn" type="button" data-f="remove" aria-label="شيل من السلة" style="width:40px;height:40px"><i data-icon="x" data-size="18"></i></button>
+    </div>
+    <div class="grid g2" style="align-items:end">
+      <div class="field"><span class="label">الكمية</span>
+        <div class="stepper" data-stepper><button type="button" data-step="-1" aria-label="أقل"><i data-icon="minus" data-size="18"></i></button><input type="number" min="1" data-f="qty" aria-label="الكمية"><button type="button" data-step="1" aria-label="أكتر"><i data-icon="plus" data-size="18"></i></button></div>
+      </div>
+      <div class="field"><label>سعر القطعة</label><div class="with-unit"><input class="input tnum" inputmode="numeric" data-f="price"><span class="unit">ج.م.</span></div></div>
+    </div>
+    <div class="small muted">السعر الأساسي <b data-f="def"></b> · أقل سعر <b data-f="min"></b></div>
+    <div data-f="status"></div>
+    <div class="kv" style="border:0;padding-bottom:0"><span class="k">إجمالي المنتج</span><span class="v" data-f="line"></span></div>
+  </article>
+</template>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { fmt, svg, icons } = window.Malaz;
+  const P = {
+    io9: { name: 'Oral-B iO9', kind: 'فرشاة كهربائية', thumb: 'iO9', price: 1200, min: 1050, stock: 5 },
+    ug: { name: 'Ugreen Tracker', kind: 'جهاز تتبع', thumb: 'UG', price: 200, min: 170, stock: 45 },
+    b7: { name: 'Braun Thermoscan 7', kind: 'ترمومتر', thumb: 'B7', price: 850, min: 750, stock: 2 },
+  };
+  const pcs = (n) => n === 0 ? 'خلصان' : n === 1 ? 'قطعة واحدة' : n === 2 ? 'قطعتين' : n <= 10 ? n + ' قطع' : n + ' قطعة';
+  const badge = (n) => n === 0 ? 'b-out' : n <= 2 ? 'b-low' : 'b-ok';
+  let cart = [{ id: 'io9', qty: 2, price: 1100 }];
+  let receivedTouched = false;
+  const $ = (id) => document.getElementById(id);
+
+  function renderResults() {
+    $('results').innerHTML = Object.entries(P).map(([id, p]) => `
+      <button type="button" class="prow${cart.some((l) => l.id === id) ? ' selected' : ''}" data-add="${id}">
+        <span class="thumb">${p.thumb}</span><span class="info"><span class="name">${p.name}</span><br><span class="meta">${p.kind} · ${fmt(p.price)} ج.م.</span></span>
+        <span class="end"><span class="badge ${badge(p.stock)}">${pcs(p.stock)}</span><span class="small" style="color:var(--tomato);font-weight:700">${cart.some((l) => l.id === id) ? 'في السلة' : '+ ضيف'}</span></span>
+      </button>`).join('');
+    $('results').querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.add; const l = cart.find((x) => x.id === id);
+      if (l) l.qty++; else cart.push({ id, qty: 1, price: P[id].price });
+      render();
+    }));
+  }
+
+  function status(l) {
+    const p = P[l.id]; const out = [];
+    if (l.price < p.min) out.push(`<div class="alert a-warn">${svg('alert', 18)}<span><b>السعر أقل من الحد (${fmt(p.min)}).</b> مش مشكلة، هنسجلها ونبلّغ صاحب المحل.</span></div>`);
+    if (l.qty > p.stock) out.push(`<div class="alert a-warn">${svg('alert', 18)}<span><b>الكمية أكتر من اللي في السيستم (${pcs(p.stock)}).</b> هنسجلها عادي، والمخزون هيبان بالسالب لحد الجرد.</span></div>`);
+    if (!out.length) out.push(`<div class="alert a-ok">${svg('check', 18)}<span>السعر تمام، جوّه الحد المسموح.</span></div>`);
+    return out.join('');
+  }
+
+  function renderCart() {
+    const host = $('cart'); host.innerHTML = '';
+    if (!cart.length) { host.innerHTML = '<div class="empty">السلة فاضية. دوّر على منتج أو امسح الباركود.</div>'; return; }
+    cart.forEach((l, i) => {
+      const p = P[l.id];
+      const node = $('line-tpl').content.firstElementChild.cloneNode(true);
+      const f = (k) => node.querySelector(`[data-f="${k}"]`);
+      f('thumb').textContent = p.thumb; f('name').textContent = p.name; f('kind').textContent = p.kind;
+      f('stock').textContent = pcs(p.stock); f('def').textContent = fmt(p.price) + ' ج.م.'; f('min').textContent = fmt(p.min) + ' ج.م.';
+      f('qty').value = l.qty; f('price').value = l.price;
+      const update = () => {
+        l.qty = Math.max(1, +f('qty').value || 1); l.price = +String(f('price').value).replace(/[^0-9.]/g, '') || 0;
+        f('price').classList.toggle('warn', l.price < p.min);
+        f('status').innerHTML = status(l); f('line').textContent = fmt(l.qty * l.price) + ' ج.م.';
+        summary();
+      };
+      f('qty').addEventListener('input', update); f('price').addEventListener('input', update);
+      f('remove').addEventListener('click', () => { cart.splice(i, 1); render(); });
+      host.append(node); icons(node);
+      node.querySelectorAll('[data-stepper] button[data-step]').forEach((btn) => btn.addEventListener('click', () => {
+        f('qty').value = Math.max(1, (+f('qty').value || 1) + +btn.dataset.step); update();
+      }));
+      update();
+    });
+  }
+
+  function summary() {
+    const qty = cart.reduce((s, l) => s + l.qty, 0);
+    const total = cart.reduce((s, l) => s + l.qty * l.price, 0);
+    $('sum-qty').textContent = pcs(qty).replace('خلصان', '0');
+    $('cart-count').textContent = cart.length ? `${cart.length === 1 ? 'منتج واحد' : cart.length === 2 ? 'منتجين' : cart.length + ' منتجات'}` : '';
+    $('sum-total').textContent = fmt(total) + ' ج.م.';
+    if (!receivedTouched) $('received').value = total;
+    const rec = +String($('received').value).replace(/[^0-9.]/g, '') || 0;
+    const ch = rec - total;
+    $('change').textContent = ch >= 0 ? fmt(ch) + ' ج.م.' : 'ناقص ' + fmt(-ch) + ' ج.م.';
+    $('change').style.color = ch < 0 ? 'var(--bad)' : '';
+    const flagged = cart.some((l) => l.price < P[l.id].min || l.qty > P[l.id].stock);
+    $('sum-flags').innerHTML = flagged ? `<div class="alert a-info">${svg('bell', 18)}<span>فيه تنبيه في البيعة دي. هتتسجل عادي، وصاحب المحل هيشوفه في التنبيهات.</span></div>` : '';
+    const rounds = [...new Set([total, Math.ceil(total / 100) * 100, Math.ceil(total / 500) * 500, Math.ceil(total / 1000) * 1000])].filter((v) => v > 0).slice(0, 4);
+    $('quick-cash').innerHTML = rounds.map((v) => `<button type="button" class="chip" data-cash="${v}">${fmt(v)}</button>`).join('');
+    $('quick-cash').querySelectorAll('[data-cash]').forEach((b) => b.addEventListener('click', () => { receivedTouched = true; $('received').value = b.dataset.cash; summary(); }));
+  }
+  $('received').addEventListener('input', () => { receivedTouched = true; summary(); });
+
+  function render() { renderResults(); renderCart(); summary(); }
+  render();
+});
+</script>
+</body>
+</html>

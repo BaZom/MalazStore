@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تسجيل شراء · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="purchase" data-page="purchase.html" data-day="الخميس 3 ديسمبر 2026" data-day-en="Thu 3 Dec" data-note="Every purchase starts with WHO we bought from (required, one supplier per purchase). Each line shows the last price and where it came from, so a price change is visible right away; it is only a note, never an error. Money paid from the drawer is subtracted in the daily close.">
+<main class="page">
+  <div class="page-head"><div><h1>تسجيل شراء</h1><p>ضيف البضاعة اللي وصلت بالسعر اللي دفعته فعلاً</p></div></div>
+  <div class="split">
+    <div class="stack">
+      <section class="card stack tight">
+        <div class="field">
+          <label for="sup">اشترينا من مين؟ <span style="color:var(--tomato)">*</span></label>
+          <div class="row">
+            <select class="select input" id="sup" required style="flex:1 1 220px;min-width:0">
+              <option selected>النيل للإلكترونيات · العتبة</option>
+              <option>مخزن الهدى · الموسكي</option>
+              <option>+ ضيف مورّد جديد</option>
+            </select>
+            <a class="btn btn-outline btn-sm" href="suppliers.html" style="min-height:48px"><i data-icon="plus" data-size="18"></i>مورّد جديد</a>
+          </div>
+          <span class="hint">المحل أو التاجر اللي جبنا منه البضاعة دي. الشراء الواحد بيبقى من مورّد واحد.</span>
+        </div>
+      </section>
+
+      <form class="searchbar" role="search" onsubmit="return false">
+        <label class="with-icon"><span class="sr-only">ضيف منتج</span><i data-icon="search"></i><input class="input" placeholder="ضيف منتج: اكتب الاسم أو الباركود"></label>
+        <a class="icon-btn dark" href="scan.html" aria-label="امسح باركود"><i data-icon="barcode"></i></a>
+      </form>
+
+      <section class="card stack" id="lines">
+        <div class="card-head" style="margin-bottom:0"><h2>البضاعة</h2><span class="small muted">منتجين</span></div>
+
+        <div class="stack tight line" data-last="850" data-src="مخزن الهدى" data-when="1 ديسمبر، من الدفتر" data-stock="0">
+          <div class="row" style="flex-wrap:nowrap">
+            <span class="thumb">iO9</span>
+            <div style="flex:1;min-width:0"><div class="bold">Oral-B iO9</div><div class="small muted">في المحل: <span class="badge b-out">خلصان</span> · آخر سعر شراء 850 ج.م.</div></div>
+            <button type="button" class="icon-btn" aria-label="شيل Oral-B iO9" style="width:40px;height:40px"><i data-icon="x" data-size="18"></i></button>
+          </div>
+          <div class="row" style="align-items:flex-end">
+            <div class="field"><span class="label">الكمية</span><span class="stepper" data-stepper><button type="button" data-step="-1" aria-label="أقل"><i data-icon="minus" data-size="18"></i></button><input class="q" type="number" min="1" value="5" aria-label="كمية Oral-B iO9"><button type="button" data-step="1" aria-label="أكتر"><i data-icon="plus" data-size="18"></i></button></span></div>
+            <div class="field" style="flex:1;min-width:150px"><label for="c1">سعر شراء القطعة</label><div class="with-unit"><input class="input c" id="c1" inputmode="numeric" value="950"><span class="unit">ج.م.</span></div></div>
+            <div class="stat" style="min-width:110px;text-align:end"><div class="label">الإجمالي</div><div class="bold tnum lt" style="font-size:20px">4,750 ج.م.</div></div>
+          </div>
+          <div class="alert a-info note"><i data-icon="trend" data-size="18"></i><span><span class="nt">آخر سعر: 850 من مخزن الهدى (1 ديسمبر، من الدفتر) ← دلوقتي 950 (<span class="ltr">+100</span>، <span class="ltr">+12%</span>)</span> · <a href="product-history.html">تاريخ الأسعار</a></span></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="stack tight line" data-last="120" data-src="النيل للإلكترونيات" data-when="1 ديسمبر، من الدفتر" data-stock="35">
+          <div class="row" style="flex-wrap:nowrap">
+            <span class="thumb">UG</span>
+            <div style="flex:1;min-width:0"><div class="bold">Ugreen Tracker</div><div class="small muted">في المحل: 35 قطعة · آخر سعر شراء 120 ج.م.</div></div>
+            <button type="button" class="icon-btn" aria-label="شيل Ugreen Tracker" style="width:40px;height:40px"><i data-icon="x" data-size="18"></i></button>
+          </div>
+          <div class="row" style="align-items:flex-end">
+            <div class="field"><span class="label">الكمية</span><span class="stepper" data-stepper><button type="button" data-step="-1" aria-label="أقل"><i data-icon="minus" data-size="18"></i></button><input class="q" type="number" min="1" value="10" aria-label="كمية Ugreen Tracker"><button type="button" data-step="1" aria-label="أكتر"><i data-icon="plus" data-size="18"></i></button></span></div>
+            <div class="field" style="flex:1;min-width:150px"><label for="c2">سعر شراء القطعة</label><div class="with-unit"><input class="input c" id="c2" inputmode="numeric" value="120"><span class="unit">ج.م.</span></div></div>
+            <div class="stat" style="min-width:110px;text-align:end"><div class="label">الإجمالي</div><div class="bold tnum lt" style="font-size:20px">1,200 ج.م.</div></div>
+          </div>
+          <div class="alert a-ok note"><i data-icon="check" data-size="18"></i><span><span class="nt">نفس آخر سعر: 120 من النيل للإلكترونيات</span> · <a href="product-history.html">تاريخ الأسعار</a></span></div>
+        </div>
+      </section>
+
+      <section class="card stack">
+        <fieldset style="border:0;padding:0;margin:0" class="stack tight">
+          <legend class="label" style="margin-bottom:8px">الفلوس اتدفعت منين؟</legend>
+          <div class="grid g2">
+            <label class="choice"><input type="radio" name="paid" checked><span>من برا الدرج<small>صاحب المحل دفع من جيبه</small></span></label>
+            <label class="choice"><input type="radio" name="paid"><span>من الدرج<small>هتتخصم في قفل اليوم</small></span></label>
+          </div>
+        </fieldset>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <h2 style="margin-bottom:6px">مراجعة الشراء</h2>
+        <div class="kv"><span class="k">المورّد</span><span class="v" id="ssup">النيل للإلكترونيات</span></div>
+        <div class="kv"><span class="k">عدد القطع</span><span class="v" id="sq">15 قطعة</span></div>
+        <div class="kv"><span class="k">Oral-B iO9 بعد الشراء</span><span class="v" id="s1">0 ← 5 قطع</span></div>
+        <div class="kv"><span class="k">Ugreen Tracker بعد الشراء</span><span class="v" id="s2">35 ← 45 قطعة</span></div>
+        <div class="kv total"><span class="k">إجمالي الشراء</span><span class="v" id="st">5,950 ج.م.</span></div>
+        <a class="btn btn-primary btn-block btn-lg" href="purchase-done.html" style="margin-top:14px">أكّد الشراء</a>
+        <p class="small muted" style="margin-top:10px;text-align:center">الزرار بيشتغل مرة واحدة بس، حتى لو اتداس مرتين.</p>
+      </section>
+      <a class="btn btn-ghost btn-block" href="product-new.html"><i data-icon="plus"></i>منتج مش متسجل؟ ضيفه</a>
+    </aside>
+  </div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var plural = Malaz.plural, fmt = Malaz.fmt;
+  var lines = document.querySelectorAll('#lines .line');
+  var sup = document.getElementById('sup');
+  function calc() {
+    var q = 0, tot = 0;
+    lines.forEach(function (l, i) {
+      var qty = +l.querySelector('.q').value || 0;
+      var cost = +(l.querySelector('.c').value || '').replace(/,/g, '') || 0;
+      var last = +l.dataset.last, stock = +l.dataset.stock;
+      l.querySelector('.lt').textContent = fmt(qty * cost) + ' ج.م.';
+      var note = l.querySelector('.note'), nt = note.querySelector('.nt');
+      if (cost && cost !== last) {
+        var d = cost - last, pct = Math.round(Math.abs(d) / last * 100);
+        note.className = 'alert a-info note';
+        var sg = d > 0 ? '+' : '−';
+        nt.innerHTML = 'آخر سعر: ' + fmt(last) + ' من ' + l.dataset.src + ' (' + l.dataset.when + ') ← دلوقتي ' + fmt(cost) + ' (<span class="ltr">' + sg + fmt(Math.abs(d)) + '</span>، <span class="ltr">' + sg + pct + '%</span>)';
+      } else {
+        note.className = 'alert a-ok note';
+        nt.textContent = 'نفس آخر سعر: ' + fmt(last) + ' من ' + l.dataset.src;
+      }
+      document.getElementById('s' + (i + 1)).textContent = stock + ' ← ' + plural(stock + qty).replace('خلصان', '0');
+      q += qty; tot += qty * cost;
+    });
+    document.getElementById('sq').textContent = plural(q).replace('خلصان', '0');
+    document.getElementById('st').textContent = fmt(tot) + ' ج.م.';
+  }
+  document.getElementById('lines').addEventListener('input', calc);
+  sup.addEventListener('change', function () {
+    var v = sup.value;
+    if (v.indexOf('+') === 0) { location.href = 'suppliers.html'; return; }
+    document.getElementById('ssup').textContent = v.split(' · ')[0];
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المنتجات · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="products" data-page="products.html" data-day="الأربعاء 2 ديسمبر 2026" data-day-en="Wed 2 Dec — before the first purchase" data-note="Every product stays in the list forever, even at zero stock, so it is reused instead of created twice. Owner sees cost; employees see the same list without the cost column.">
+<main class="page">
+  <div class="page-head">
+    <div><h1>المنتجات</h1><p>3 منتجات · 37 قطعة في المحل</p></div>
+    <div class="actions"><a class="btn btn-primary" href="product-new.html"><i data-icon="plus"></i>منتج جديد</a></div>
+  </div>
+  <div class="stack">
+    <form class="searchbar" role="search" onsubmit="return false">
+      <label class="with-icon"><span class="sr-only">دوّر على منتج</span><i data-icon="search"></i><input class="input" value="Oral-B" placeholder="دوّر باسم المنتج أو الباركود"></label>
+      <a class="icon-btn dark" href="scan.html" aria-label="امسح باركود"><i data-icon="barcode"></i></a>
+    </form>
+    <div class="chips" role="group" aria-label="فلتر">
+      <button type="button" class="chip on" aria-pressed="true">الكل <span class="c">3</span></button>
+      <button type="button" class="chip" aria-pressed="false">متوفر <span class="c">2</span></button>
+      <button type="button" class="chip" aria-pressed="false">قليل <span class="c">1</span></button>
+      <button type="button" class="chip" aria-pressed="false">خلصان <span class="c">1</span></button>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2>نتيجة البحث عن "Oral-B"</h2><span class="small muted">منتج واحد</span></div>
+      <div class="table-wrap">
+        <table class="t rt">
+          <thead><tr><th>المنتج</th><th>الباركود</th><th class="n">سعر البيع</th><th class="n">التكلفة</th><th>آخر مورّد</th><th class="n">في المحل</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="main"><a class="cell-prod rowlink" href="product.html"><span class="thumb">iO9</span><span>Oral-B iO9<br><span class="small muted" style="font-weight:400">فرشاة كهربائية</span></span></a></td>
+              <td data-label="الباركود"><span class="ltr small">4210201437963</span></td>
+              <td class="n" data-label="سعر البيع">1,200 ج.م.</td>
+              <td class="n" data-label="التكلفة">850 ج.م.</td>
+              <td data-label="آخر مورّد"><a href="suppliers.html" style="color:inherit;text-decoration:none">مخزن الهدى</a></td>
+              <td class="n" data-label="في المحل"><span class="badge b-out">خلصان</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="alert a-info" style="margin-top:12px"><i data-icon="info" data-size="18"></i><span>المنتج خلصان بس لسه موجود. لما تشتري منه تاني هتستخدم نفس المنتج، من غير ما تعمل واحد جديد.</span></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>منتجات تانية</h2></div>
+      <div class="table-wrap">
+        <table class="t rt">
+          <thead><tr><th>المنتج</th><th>الباركود</th><th class="n">سعر البيع</th><th class="n">التكلفة</th><th>آخر مورّد</th><th class="n">في المحل</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="main"><a class="cell-prod rowlink" href="product.html"><span class="thumb">UG</span><span>Ugreen Tracker<br><span class="small muted" style="font-weight:400">جهاز تتبع</span></span></a></td>
+              <td data-label="الباركود"><span class="ltr small">6957303861231</span></td>
+              <td class="n" data-label="سعر البيع">200 ج.م.</td>
+              <td class="n" data-label="التكلفة">120 ج.م.</td>
+              <td data-label="آخر مورّد"><a href="suppliers.html" style="color:inherit;text-decoration:none">النيل للإلكترونيات</a></td>
+              <td class="n" data-label="في المحل"><span class="badge b-ok">35 قطعة</span></td>
+            </tr>
+            <tr>
+              <td class="main"><a class="cell-prod rowlink" href="product.html"><span class="thumb">B7</span><span>Braun Thermoscan 7<br><span class="small muted" style="font-weight:400">ترمومتر</span></span></a></td>
+              <td data-label="الباركود"><span class="ltr small">4022167700124</span></td>
+              <td class="n" data-label="سعر البيع">850 ج.م.</td>
+              <td class="n" data-label="التكلفة">550 ج.م.</td>
+              <td data-label="آخر مورّد"><a href="suppliers.html" style="color:inherit;text-decoration:none">مخزن الهدى</a></td>
+              <td class="n" data-label="في المحل"><span class="badge b-low">قطعتين</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

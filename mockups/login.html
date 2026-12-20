@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تسجيل الدخول · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-shell="none" data-page="login.html" data-note="Private app: accounts are created by the owner only. Owner and employees use the same screen; the role decides which home opens.">
+<main class="login-wrap">
+  <section class="login-art" aria-hidden="true">
+    <span class="logo-bubble xl">ملاذ</span>
+    <div>
+      <div style="font-family:var(--display);font-size:34px;font-weight:700">ملاذ ستور</div>
+      <div style="color:#F3E6EE;font-size:18px">ملاذك في الحي</div>
+    </div>
+    <div style="letter-spacing:.32em;color:var(--sun);font-weight:700;direction:ltr">MALAZ STORE</div>
+  </section>
+  <section class="login-form">
+    <form class="login-card" action="home-owner.html">
+      <div class="stack tight" style="align-items:flex-start">
+        <span class="logo-bubble" style="font-size:30px">ملاذ</span>
+        <h1 style="margin-top:14px">أهلاً بيك!</h1>
+        <p class="muted">ادخل باسم المستخدم والباسورد اللي صاحب المحل عملهولك.</p>
+      </div>
+      <div class="field"><label for="u">اسم المستخدم</label><input class="input" id="u" autocomplete="username" placeholder="مثلاً: ahmed" dir="ltr" style="text-align:right"></div>
+      <div class="field"><label for="p">الباسورد</label><input class="input" id="p" type="password" autocomplete="current-password" value="12345678"></div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">ادخل</button>
+      <div class="alert a-info"><i data-icon="info" data-size="18"></i><span>نسيت الباسورد؟ كلّم صاحب المحل وهو يغيّرهولك.</span></div>
+      <p class="small muted">للتجربة: <a href="home-owner.html">ادخل كصاحب المحل</a> · <a href="home-employee.html">ادخل كموظف (أحمد)</a></p>
+    </form>
+  </section>
+</main>
+</body>
+</html>

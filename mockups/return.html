@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مرتجع · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="history" data-page="return.html" data-back="history.html" data-day="الثلاثاء 8 ديسمبر 2026" data-day-en="Tue 8 Dec" data-note="A return always starts from the original sale, so you can't return more than was sold (max 2 here) and the original cost (950) is reversed. Damaged items are recorded but do NOT go back to sellable stock.">
+<main class="page">
+  <div class="page-head">
+    <div><h1>مرتجع</h1><p>الزبون رجّع حاجة؟ اختار البيعة الأصلية وسجّل المرتجع</p></div>
+  </div>
+
+  <div class="split">
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><h2>البيعة الأصلية</h2><span class="badge b-tomato ltr">S-0001</span></div>
+        <div class="kv"><span class="k">التاريخ</span><span class="v">5 ديسمبر · 2:40 م</span></div>
+        <div class="kv"><span class="k">باعها</span><span class="v">أحمد محمد</span></div>
+        <div class="kv"><span class="k">الدفع</span><span class="v">كاش</span></div>
+        <div class="prow" style="margin-top:10px">
+          <span class="thumb">iO9</span>
+          <span class="info"><span class="name">Oral-B iO9</span><span class="meta" style="display:block">فرشاة كهربائية · اتباعت بـ 1,100 ج.م. للقطعة</span></span>
+          <span class="end"><span class="badge b-info">اتباع قطعتين</span></span>
+        </div>
+      </section>
+
+      <section class="card stack">
+        <h2>هيرجع كام؟</h2>
+        <div class="row between">
+          <div><div class="bold">الكمية المرتجعة</div><div class="hint">أقصى حاجة قطعتين (اللي اتباعوا في البيعة دي)</div></div>
+          <div class="stepper" data-stepper>
+            <button type="button" data-step="1" aria-label="زوّد"><i data-icon="plus" data-size="18"></i></button>
+            <input type="number" value="1" min="1" max="2" aria-label="الكمية المرتجعة">
+            <button type="button" data-step="-1" aria-label="قلّل"><i data-icon="minus" data-size="18"></i></button>
+          </div>
+        </div>
+
+        <fieldset style="border:0;padding:0;margin:0" class="stack tight">
+          <legend class="label" style="margin-bottom:8px">حالة القطعة</legend>
+          <label class="choice"><input type="radio" name="cond" checked><span>صالحة للبيع<small>ترجع للرف والمخزون يزيد</small></span></label>
+          <label class="choice"><input type="radio" name="cond"><span>تالفة<small>بتتسجل كخسارة، ومش بترجع للمخزون اللي بيتباع</small></span></label>
+        </fieldset>
+
+        <div class="field">
+          <label for="reason">السبب</label>
+          <select class="select" id="reason"><option selected>الزبون رجّعها</option><option>فيها عيب</option><option>استبدال بحاجة تانية</option><option>سبب تاني</option></select>
+        </div>
+        <div class="field">
+          <label for="note">ملاحظة (اختياري)</label>
+          <input class="input" id="note" placeholder="مثلاً: العلبة مقفولة لسه">
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <h2 style="margin-bottom:8px">ملخص المرتجع</h2>
+        <div class="kv"><span class="k">Oral-B iO9</span><span class="v ltr">1 × 1,100</span></div>
+        <div class="kv"><span class="k">المخزون</span><span class="v"><span class="ltr">3 → 4</span> قطع</span></div>
+        <div class="kv"><span class="k">التكلفة اللي هترجع</span><span class="v">950 ج.م.</span></div>
+        <div class="kv total"><span class="k">هترجّع للزبون</span><span class="v">1,100 ج.م.</span></div>
+        <div class="alert a-info" style="margin-top:12px"><i data-icon="cash" data-size="18"></i><span>الفلوس هتطلع <b>كاش من الدرج</b>، وهتتخصم من حساب قفل اليوم.</span></div>
+        <div class="stack tight" style="margin-top:14px">
+          <a class="btn btn-primary btn-lg btn-block" href="history.html">سجّل المرتجع</a>
+          <a class="btn btn-ghost btn-block" href="history.html">إلغاء</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

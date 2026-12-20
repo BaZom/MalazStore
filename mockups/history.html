@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سجل العمليات · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="history" data-page="history.html" data-day="الثلاثاء 15 ديسمبر 2026" data-day-en="Tue 15 Dec — after the stock count" data-note="Every stock change is one row here, newest first. Nothing is ever edited or deleted: a return or a count adds a new row. Employees see only their own rows. Purchases show the supplier; filter by supplier too.">
+<main class="page">
+  <div class="page-head">
+    <div><h1>سجل العمليات</h1><p>كل حركة في المحل، من أول يوم</p></div>
+    <div class="actions"><a class="btn btn-outline btn-sm" href="return.html"><i data-icon="ret" data-size="18"></i>سجّل مرتجع</a></div>
+  </div>
+
+  <div class="stack">
+    <div class="row" style="align-items:stretch">
+      <label class="with-icon" style="flex:1 1 260px"><span class="sr-only">دوّر في العمليات</span><i data-icon="search"></i><input class="input" placeholder="دوّر برقم العملية أو اسم المنتج"></label>
+      <label style="flex:1 1 160px"><span class="sr-only">الموظف</span>
+        <select class="select"><option>كل الناس</option><option>صاحب المحل</option><option>أحمد محمد</option><option>محمد عمر</option></select>
+      </label>
+      <label style="flex:1 1 160px"><span class="sr-only">المورّد</span>
+        <select class="select"><option>كل المورّدين</option><option>النيل للإلكترونيات</option><option>مخزن الهدى</option></select>
+      </label>
+      <label style="flex:1 1 160px"><span class="sr-only">الفترة</span>
+        <select class="select"><option>ديسمبر 2026</option><option>نوفمبر 2026</option></select>
+      </label>
+    </div>
+    <div class="chips" role="group" aria-label="نوع العملية">
+      <button type="button" class="chip on" aria-pressed="true">الكل <span class="c">5</span></button>
+      <button type="button" class="chip" aria-pressed="false">بيع <span class="c">1</span></button>
+      <button type="button" class="chip" aria-pressed="false">شراء <span class="c">1</span></button>
+      <button type="button" class="chip" aria-pressed="false">مرتجع <span class="c">1</span></button>
+      <button type="button" class="chip" aria-pressed="false">جرد <span class="c">1</span></button>
+      <button type="button" class="chip" aria-pressed="false">رصيد افتتاحي <span class="c">1</span></button>
+    </div>
+
+    <section class="card" style="padding:6px 18px">
+      <div class="table-wrap">
+        <table class="t rt">
+          <thead><tr><th>العملية</th><th>التاريخ</th><th>النوع</th><th>بواسطة</th><th>المنتجات</th><th class="n">القطع</th><th class="n">المبلغ</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="main" style="justify-content:flex-start"><a class="rowlink ltr" href="stock-count-review.html">C-0001</a></td>
+              <td data-label="التاريخ"><span>15 ديسمبر</span></td>
+              <td data-label="النوع"><span><span class="badge b-low">جرد</span></span></td>
+              <td data-label="بواسطة"><span>صاحب المحل</span></td>
+              <td data-label="المنتجات"><span>Ugreen Tracker · قطعة مفقودة</span></td>
+              <td data-label="القطع" class="n"><span><span class="ltr">−1</span></span></td>
+              <td data-label="المبلغ" class="n"><span>120 ج.م. <span class="small muted">بالتكلفة</span></span></td>
+            </tr>
+            <tr>
+              <td class="main" style="justify-content:flex-start"><a class="rowlink ltr" href="return.html">R-0001</a></td>
+              <td data-label="التاريخ"><span>8 ديسمبر</span></td>
+              <td data-label="النوع"><span><span class="badge b-info">مرتجع</span></span></td>
+              <td data-label="بواسطة"><span>صاحب المحل</span></td>
+              <td data-label="المنتجات"><span>Oral-B iO9 · من البيعة <span class="ltr">S-0001</span></span></td>
+              <td data-label="القطع" class="n"><span><span class="ltr">+1</span></span></td>
+              <td data-label="المبلغ" class="n"><span>1,100 ج.م. <span class="small muted">رجعت للزبون</span></span></td>
+            </tr>
+            <tr>
+              <td class="main" style="justify-content:flex-start"><a class="rowlink ltr" href="sale-done.html">S-0001</a></td>
+              <td data-label="التاريخ"><span>5 ديسمبر</span></td>
+              <td data-label="النوع"><span><span class="badge b-tomato">بيع</span></span></td>
+              <td data-label="بواسطة"><span>أحمد محمد</span></td>
+              <td data-label="المنتجات"><span>Oral-B iO9 × 2</span></td>
+              <td data-label="القطع" class="n"><span><span class="ltr">−2</span></span></td>
+              <td data-label="المبلغ" class="n"><span>2,200 ج.م. <span class="small muted">كاش</span></span></td>
+            </tr>
+            <tr>
+              <td class="main" style="justify-content:flex-start"><a class="rowlink ltr" href="purchase-done.html">P-0001</a></td>
+              <td data-label="التاريخ"><span>3 ديسمبر</span></td>
+              <td data-label="النوع"><span><span class="badge b-ok">شراء</span></span></td>
+              <td data-label="بواسطة"><span>صاحب المحل</span></td>
+              <td data-label="المنتجات"><span>Oral-B iO9 × 5 · Ugreen Tracker × 10<br><span class="small muted"><a href="suppliers.html" style="text-decoration:none">من النيل للإلكترونيات</a></span></span></td>
+              <td data-label="القطع" class="n"><span><span class="ltr">+15</span></span></td>
+              <td data-label="المبلغ" class="n"><span>5,950 ج.م.</span></td>
+            </tr>
+            <tr>
+              <td class="main" style="justify-content:flex-start"><a class="rowlink ltr" href="opening-stock.html">O-0001</a></td>
+              <td data-label="التاريخ"><span>1 ديسمبر</span></td>
+              <td data-label="النوع"><span><span class="badge b-info" style="background:#F3E6EE">رصيد افتتاحي</span></span></td>
+              <td data-label="بواسطة"><span>صاحب المحل</span></td>
+              <td data-label="المنتجات"><span>Ugreen Tracker × 35 · Braun Thermoscan × 2<br><span class="small muted">من الدفتر · آخر مورّد لكل منتج اتسجل</span></span></td>
+              <td data-label="القطع" class="n"><span><span class="ltr">+37</span></span></td>
+              <td data-label="المبلغ" class="n"><span>5,300 ج.م. <span class="small muted">بالتكلفة</span></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <p class="small muted">العمليات مابتتمسحش ولا بتتعدل. لو في غلطة، بنسجّل عملية جديدة تصلّحها (مرتجع أو جرد).</p>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أداء الموظفين · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="reports" data-page="employee-activity.html" data-back="reports.html" data-day="الخميس 31 ديسمبر 2026" data-day-en="Thu 31 Dec" data-note="Owner-only view. Returns are linked back to the employee who made the original sale, so Ahmed's net is 2,200 − 1,100 = 1,100. Employees never see this page or each other's numbers.">
+<main class="page">
+  <div class="page-head">
+    <div><h1>أداء الموظفين</h1><p>مين باع كام في ديسمبر 2026</p></div>
+    <label><span class="sr-only">الفترة</span><select class="select" style="min-width:170px"><option>ديسمبر 2026</option><option>نوفمبر 2026</option></select></label>
+  </div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
+    <section class="card">
+      <div class="row" style="margin-bottom:10px">
+        <span class="avatar" style="width:48px;height:48px;font-size:16px">أح</span>
+        <div style="flex:1"><h2>أحمد محمد</h2><div class="small muted">موظف · نشط</div></div>
+        <span class="badge b-ok">عملية واحدة</span>
+      </div>
+      <div class="kv"><span class="k">البيعات</span><span class="v">بيعة واحدة</span></div>
+      <div class="kv"><span class="k">إجمالي البيع</span><span class="v">2,200 ج.م.</span></div>
+      <div class="kv"><span class="k">مرتجعات من بيعاته</span><span class="v"><span class="ltr">−1,100</span> ج.م.</span></div>
+      <div class="kv"><span class="k">تنبيهات (تحت الحد / بالسالب)</span><span class="v">مفيش</span></div>
+      <div class="kv total"><span class="k">صافي المبيعات</span><span class="v">1,100 ج.م.</span></div>
+    </section>
+    <section class="card">
+      <div class="row" style="margin-bottom:10px">
+        <span class="avatar" style="width:48px;height:48px;font-size:16px;background:var(--info-s)">مع</span>
+        <div style="flex:1"><h2>محمد عمر</h2><div class="small muted">موظف · نشط</div></div>
+        <span class="badge b-info">مفيش عمليات</span>
+      </div>
+      <div class="kv"><span class="k">البيعات</span><span class="v">مفيش</span></div>
+      <div class="kv"><span class="k">إجمالي البيع</span><span class="v">0 ج.م.</span></div>
+      <div class="kv"><span class="k">مرتجعات من بيعاته</span><span class="v">0 ج.م.</span></div>
+      <div class="kv"><span class="k">تنبيهات (تحت الحد / بالسالب)</span><span class="v">مفيش</span></div>
+      <div class="kv total"><span class="k">صافي المبيعات</span><span class="v">0 ج.م.</span></div>
+    </section>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <a class="btn btn-outline" href="history.html"><i data-icon="list" data-size="18"></i>سجل العمليات</a>
+    <a class="btn btn-ghost" href="employees.html">الموظفين والصلاحيات</a>
+  </div>
+</main>
+</body>
+</html>

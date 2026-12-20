@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>منتج جديد · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="products" data-page="product-new.html" data-back="products.html" data-day="الأربعاء 2 ديسمبر 2026" data-day-en="Wed 2 Dec" data-note="Before creating, the app checks name and barcode. A similar name only warns; an exact barcode that already exists is refused, so one product never gets two records. A new product always starts at zero stock.">
+<main class="page">
+  <div class="page-head"><div><h1>منتج جديد</h1><p>المنتج الجديد بيبدأ بصفر قطعة، والكمية بتدخل من الشراء</p></div></div>
+  <form class="split" onsubmit="return false">
+    <div class="stack">
+      <section class="card stack">
+        <div class="field"><label for="name">اسم المنتج</label><input class="input" id="name" value="Oral-B iO9"></div>
+        <div class="field">
+          <label for="bc">الباركود <span class="muted" style="font-weight:400">(لو موجود)</span></label>
+          <div class="searchbar">
+            <input class="input warn" id="bc" inputmode="numeric" dir="ltr" value="4210201437963" style="text-align:right">
+            <a class="icon-btn dark" href="scan.html" aria-label="امسح الباركود"><i data-icon="barcode"></i></a>
+          </div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label for="price">سعر البيع المعتاد</label><div class="with-unit"><input class="input" id="price" inputmode="numeric" value="1,200"><span class="unit">ج.م.</span></div></div>
+          <div class="field"><label for="min">أقل سعر للبيع</label><div class="with-unit"><input class="input" id="min" inputmode="numeric" value="1,050"><span class="unit">ج.م.</span></div></div>
+        </div>
+        <p class="hint">أقل سعر مش بيمنع البيع: لو حد باع أقل منه، البيعة بتتسجل وبيوصلك تنبيه.</p>
+        <div class="field"><label for="cat">التصنيف <span class="muted" style="font-weight:400">(اختياري)</span></label>
+          <select class="select" id="cat"><option>العناية الشخصية</option><option>إكسسوارات موبايل</option><option>أجهزة صحية</option><option>تصنيف جديد…</option></select>
+        </div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card sun stack tight">
+        <div class="row"><i data-icon="alert" style="color:#7A5300"></i><h2>منتج شبهه متسجل قبل كده</h2></div>
+        <p class="small" style="color:#5C3F00">نفس الاسم ونفس الباركود. غالباً ده نفس المنتج، حتى لو خلصان.</p>
+        <a class="prow" href="product.html">
+          <span class="thumb">iO9</span>
+          <span class="info"><span class="name">Oral-B iO9</span><br><span class="meta">فرشاة كهربائية · <span class="ltr">4210201437963</span></span></span>
+          <span class="end"><span class="price">1,200 ج.م.</span><span class="badge b-out">خلصان</span></span>
+        </a>
+        <a class="btn btn-primary btn-block" href="product.html">استخدم المنتج الموجود</a>
+        <button class="btn btn-outline btn-block" type="button">اعمل منتج مختلف</button>
+      </section>
+      <div class="alert a-bad"><i data-icon="x" data-size="18"></i><span><b>الباركود ده متسجل بالظبط.</b> مينفعش منتجين بنفس الباركود. لو ده منتج مختلف فعلاً، شيل الباركود أو صححه.</span></div>
+    </aside>
+  </form>
+</main>
+</body>
+</html>

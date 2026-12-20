@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المورّدين · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="suppliers" data-page="suppliers.html" data-day="الخميس 31 ديسمبر 2026" data-day-en="Thu 31 Dec" data-note="NEW. Suppliers are the shops/traders we buy from. Every purchase links to one supplier, and every product remembers its last price at each supplier, so you can compare who is cheaper and see when a price changed. Owner-only.">
+<main class="page">
+  <div class="page-head">
+    <div><h1>المورّدين</h1><p>المحلات والتجار اللي بنشتري منهم</p></div>
+    <div class="actions"><button class="btn btn-primary" type="button"><i data-icon="plus"></i>ضيف مورّد</button></div>
+  </div>
+  <div class="split list-first">
+    <aside class="stack tight">
+      <a class="prow selected" href="#nile"><span class="avatar" style="width:48px;height:48px;font-size:15px">ني</span><span class="info"><span class="name">النيل للإلكترونيات</span><br><span class="meta">العتبة · مرة واحدة · آخر شراء 3 ديسمبر</span></span><i data-icon="chev" data-size="18"></i></a>
+      <a class="prow" href="#"><span class="avatar" style="width:48px;height:48px;font-size:15px;background:var(--info-s)">هد</span><span class="info"><span class="name">مخزن الهدى</span><br><span class="meta">الموسكي · من الدفتر · مفيش مشتريات على السيستم لسه</span></span><i data-icon="chev" data-size="18"></i></a>
+      <div class="empty small">بتشتري من حد جديد؟ دوس "ضيف مورّد"، أو ضيفه وانت بتسجل الشراء.</div>
+    </aside>
+
+    <section class="stack" id="nile">
+      <div class="card">
+        <div class="row between">
+          <div class="row"><span class="avatar" style="width:56px;height:56px;font-size:17px">ني</span><div><h2>النيل للإلكترونيات</h2><p class="small muted">مورّد · العتبة</p></div></div>
+          <button class="btn btn-outline btn-sm" type="button"><i data-icon="edit" data-size="18"></i>عدّل البيانات</button>
+        </div>
+        <div style="margin-top:10px">
+          <div class="kv"><span class="k">المنطقة</span><span class="v">العتبة</span></div>
+          <div class="kv"><span class="k">التليفون</span><span class="v muted" style="font-weight:400">مش متسجل</span></div>
+          <div class="kv"><span class="k">ملاحظات</span><span class="v muted" style="font-weight:400;white-space:normal">بنجيب منه إكسسوارات الموبايل والفرش</span></div>
+        </div>
+      </div>
+
+      <div class="grid g3">
+        <div class="card stat"><div class="label">مرات الشراء</div><div class="value">1 <span class="unit">مرة</span></div></div>
+        <div class="card stat"><div class="label">اشترينا منه في ديسمبر</div><div class="value">5,950 <span class="unit">ج.م.</span></div></div>
+        <div class="card stat"><div class="label">آخر شراء</div><div class="value" style="font-size:22px">3 ديسمبر</div><div class="sub"><a href="purchase-done.html" style="text-decoration:none" class="ltr">P-0001</a></div></div>
+      </div>
+
+      <section class="card">
+        <div class="card-head"><h2>المنتجات اللي بنجيبها منه</h2><span class="small muted">آخر سعر عنده</span></div>
+        <div class="table-wrap">
+          <table class="t rt">
+            <thead><tr><th>المنتج</th><th class="n">آخر سعر</th><th>إمتى</th><th>مقارنة بمورّد تاني</th></tr></thead>
+            <tbody>
+              <tr>
+                <td class="main"><span class="cell-prod"><span class="thumb">iO9</span><span><a class="rowlink" href="product-history.html">Oral-B iO9</a><br><span class="small muted" style="font-weight:400">فرشاة كهربائية</span></span></span></td>
+                <td data-label="آخر سعر" class="n bold">950 ج.م.</td>
+                <td data-label="إمتى">3 ديسمبر · <span class="ltr">P-0001</span></td>
+                <td data-label="مقارنة"><span><span class="badge b-low">أغلى بـ 100</span> <span class="small muted">مخزن الهدى 850 (من الدفتر)</span></span></td>
+              </tr>
+              <tr>
+                <td class="main"><span class="cell-prod"><span class="thumb">UG</span><span><a class="rowlink" href="product-history.html">Ugreen Tracker</a><br><span class="small muted" style="font-weight:400">جهاز تتبع</span></span></span></td>
+                <td data-label="آخر سعر" class="n bold">120 ج.م.</td>
+                <td data-label="إمتى">3 ديسمبر · <span class="ltr">P-0001</span></td>
+                <td data-label="مقارنة"><span><span class="badge b-info">مفيش مورّد تاني</span> <span class="small muted">نفس السعر من 1 ديسمبر</span></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="alert a-info" style="margin-top:12px"><i data-icon="trend" data-size="18"></i><span>كل ما سعر منتج يتغير عند أي مورّد بيتسجل في <a href="product-history.html">تاريخ الأسعار</a>، عشان تعرف مين أرخص قبل ما تشتري.</span></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>المشتريات منه</h2><a href="history.html" class="small" style="text-decoration:none">كل العمليات</a></div>
+        <a class="tl-item" href="purchase-done.html" style="text-decoration:none;color:inherit"><span class="tl-dot buy"><i data-icon="box" data-size="18"></i></span><div style="flex:1"><div class="bold"><span class="ltr">P-0001</span> · 3 ديسمبر</div><div class="small muted">Oral-B iO9 × 5 · Ugreen Tracker × 10 · 15 قطعة · من برا الدرج</div></div><div class="bold tnum">5,950 ج.م.</div></a>
+      </section>
+    </section>
+  </div>
+</main>
+</body>
+</html>

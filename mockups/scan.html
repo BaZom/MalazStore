@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مسح الباركود · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="products" data-page="scan.html" data-back="products.html" data-day="الأربعاء 2 ديسمبر 2026" data-day-en="Wed 2 Dec" data-note="The scanner looks in the shop's own products first. Only an unknown barcode is looked up outside (to fill the name), and it is never added automatically.">
+<main class="page narrow-page">
+  <div class="page-head"><div><h1>امسح الباركود</h1><p>وجّه الكاميرا على الباركود وهي هتلقطه لوحدها</p></div></div>
+  <div class="stack">
+    <div class="viewfinder" role="img" aria-label="الكاميرا بتقرا الباركود 4210201437963">
+      <span class="vf-code">4 210201 437963</span>
+      <div class="frame"><div class="bars"></div><span class="laser"></span></div>
+      <span class="vf-hint">قرّب الباركود شوية لو مش واضح</span>
+    </div>
+
+    <section class="card" style="border-color:#8CCBA8">
+      <div class="row" style="margin-bottom:12px"><span class="badge b-ok"><i data-icon="check" data-size="14"></i>لقيناه!</span><span class="small muted">المنتج ده متسجل عندنا</span></div>
+      <a class="prow" href="product.html">
+        <span class="thumb">iO9</span>
+        <span class="info"><span class="name">Oral-B iO9</span><br><span class="meta">فرشاة كهربائية · <span class="ltr">4210201437963</span></span></span>
+        <span class="end"><span class="price">1,200 ج.م.</span><span class="badge b-out">خلصان</span></span>
+      </a>
+    </section>
+
+    <div class="grid g2">
+      <a class="btn btn-primary btn-block" href="product.html">افتح المنتج</a>
+      <a class="btn btn-outline btn-block" href="purchase.html"><i data-icon="box"></i>اشتري منه</a>
+    </div>
+
+    <form class="card stack tight" onsubmit="return false">
+      <label class="label" for="manual">الكاميرا مش شغالة؟ اكتب الرقم</label>
+      <div class="searchbar">
+        <input class="input" id="manual" inputmode="numeric" dir="ltr" placeholder="4210201437963" style="text-align:right">
+        <button class="btn btn-outline" type="submit">دوّر</button>
+      </div>
+    </form>
+
+    <div class="alert a-info"><i data-icon="info" data-size="18"></i><span><b>لو الباركود مش متسجل عندنا</b>، هندوّر عليه برا عشان نجيب الاسم، وبعدين إنت اللي تقرر تضيفه ولا لأ.</span></div>
+  </div>
+</main>
+</body>
+</html>

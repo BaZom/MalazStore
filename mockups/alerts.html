@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>التنبيهات · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="owner" data-nav="alerts" data-page="alerts.html" data-day="الثلاثاء 15 ديسمبر 2026" data-day-en="Tue 15 Dec" data-note="NEW. Sales are never blocked. Instead, anything unusual (below minimum price, stock going negative, count difference) lands here for the owner to review. Two cards are labelled as examples: they are not part of the December story, so they don't change the report numbers.">
+<main class="page narrow-page">
+  <div class="page-head">
+    <div><h1>التنبيهات</h1><p>مفيش بيعة بتتمنع. أي حاجة غريبة بتتسجّل وتوصلك هنا تراجعها.</p></div>
+  </div>
+
+  <div class="stack">
+    <div class="chips" role="group" aria-label="نوع التنبيه">
+      <button type="button" class="chip on" aria-pressed="true">الكل <span class="c">1</span></button>
+      <button type="button" class="chip" aria-pressed="false">تحت الحد</button>
+      <button type="button" class="chip" aria-pressed="false">المخزون بالسالب</button>
+      <button type="button" class="chip" aria-pressed="false">فرق جرد <span class="c">1</span></button>
+    </div>
+
+    <div class="section-title"><h2>محتاجة مراجعة</h2></div>
+    <section class="card stack" style="border-color:#E0A21B">
+      <div class="row">
+        <span class="tl-dot count"><i data-icon="clipboard" data-size="18"></i></span>
+        <div style="flex:1"><div class="bold">فرق جرد · Ugreen Tracker</div><div class="small muted">15 ديسمبر · صاحب المحل · <span class="ltr">C-0001</span></div></div>
+        <span class="badge b-low">جديد</span>
+      </div>
+      <div class="grid g3">
+        <div class="stat"><div class="label">المسجّل</div><div class="value" style="font-size:22px">45</div></div>
+        <div class="stat"><div class="label">الفعلي</div><div class="value" style="font-size:22px">44</div></div>
+        <div class="stat"><div class="label">العجز بالتكلفة</div><div class="value" style="font-size:22px">120 <span class="unit">ج.م.</span></div></div>
+      </div>
+      <p class="small">السبب: قطعة مفقودة</p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary btn-sm"><i data-icon="check" data-size="18"></i>تمام، شفته</button>
+        <a class="btn btn-outline btn-sm" href="stock-count-review.html">افتح العملية</a>
+      </div>
+    </section>
+
+    <div class="section-title" style="margin-top:12px"><h2>أمثلة للتوضيح</h2><span class="small muted">مش من بيانات ديسمبر</span></div>
+
+    <section class="card stack" style="border-style:dashed">
+      <div class="row">
+        <span class="tl-dot sale"><i data-icon="tag" data-size="18"></i></span>
+        <div style="flex:1"><div class="bold">بيعة تحت الحد · Braun Thermoscan 7</div><div class="small muted">مثال · محمد عمر · كاش</div></div>
+        <span class="badge b-info">مثال للتوضيح</span>
+      </div>
+      <div class="kv"><span class="k">اتباعت بـ</span><span class="v">700 ج.م.</span></div>
+      <div class="kv"><span class="k">أقل سعر مسموح</span><span class="v">750 ج.م.</span></div>
+      <div class="kv"><span class="k">الفرق</span><span class="v" style="color:var(--bad)"><span class="ltr">−50</span> ج.م.</span></div>
+      <div class="alert a-warn"><i data-icon="info" data-size="18"></i><span>البيعة اتسجلت عادي، والموظف شاف تنبيه وقت البيع.</span></div>
+      <div class="actions">
+        <button type="button" class="btn btn-primary btn-sm"><i data-icon="check" data-size="18"></i>تمام، شفته</button>
+        <a class="btn btn-outline btn-sm" href="history.html">افتح العملية</a>
+      </div>
+    </section>
+
+    <section class="card stack" style="border-style:dashed">
+      <div class="row">
+        <span class="tl-dot sale" style="background:var(--bad-s);color:var(--bad)"><i data-icon="alert" data-size="18"></i></span>
+        <div style="flex:1"><div class="bold">المخزون بقى بالسالب · Oral-B iO9</div><div class="small muted">مثال · اتباعت وهي مسجّلة خلصان (أو من جهازين أوفلاين)</div></div>
+        <span class="badge b-info">مثال للتوضيح</span>
+      </div>
+      <div class="kv"><span class="k">المسجّل قبل البيعة</span><span class="v">خلصان</span></div>
+      <div class="kv"><span class="k">اتباع</span><span class="v">قطعة واحدة</span></div>
+      <div class="kv"><span class="k">المخزون دلوقتي</span><span class="v" style="color:var(--bad)"><span class="ltr">−1</span></span></div>
+      <div class="alert a-info"><i data-icon="clipboard" data-size="18"></i><span>غالباً في بضاعة دخلت ومتسجّلتش. اعمل جرد للمنتج ده أو سجّل الشراء.</span></div>
+      <div class="actions">
+        <button type="button" class="btn btn-primary btn-sm"><i data-icon="check" data-size="18"></i>تمام، شفته</button>
+        <a class="btn btn-outline btn-sm" href="stock-count.html">اعمل جرد</a>
+      </div>
+    </section>
+
+    <div class="empty">لما تخلّص المراجعة، التنبيه بيروح الأرشيف ويفضل موجود في سجل العمليات.</div>
+  </div>
+</main>
+</body>
+</html>

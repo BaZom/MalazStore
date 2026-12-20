@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قفل اليوم · ملاذ ستور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marhey:wght@500;700&family=Readex+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/malaz.css">
+<script src="assets/malaz.js" defer></script>
+</head>
+<body data-role="employee" data-nav="daily-close" data-page="daily-close.html" data-day="الجمعة 5 ديسمبر 2026" data-day-en="Fri 5 Dec, 10 pm — end of day" data-note="NEW. Cash only, so the day ends by counting the drawer. The app says what should be there; the person types what they counted (or counts by banknote). A difference is allowed but needs a reason and is flagged for the owner.">
+<main class="page">
+  <div class="page-head"><div><h1>قفل اليوم</h1><p>الجمعة 5 ديسمبر · اعدّ الدرج وقارن باللي المفروض يكون فيه</p></div></div>
+  <div class="split">
+    <div class="stack">
+      <section class="card">
+        <h2 style="margin-bottom:6px">المفروض في الدرج</h2>
+        <div class="kv"><span class="k">الفكة أول اليوم</span><span class="v">500 ج.م.</span></div>
+        <div class="kv"><span class="k">مبيعات كاش <span class="small">(بيعة واحدة)</span></span><span class="v" style="color:var(--ok)">+ 2,200 ج.م.</span></div>
+        <div class="kv"><span class="k">مرتجعات اتدفعت من الدرج</span><span class="v">− 0 ج.م.</span></div>
+        <div class="kv"><span class="k">فلوس طلعت من الدرج <span class="small">(شراء أو مصاريف)</span></span><span class="v">− 0 ج.م.</span></div>
+        <div class="kv total"><span class="k">المفروض يكون</span><span class="v" id="expected" data-v="2700">2,700 ج.م.</span></div>
+      </section>
+      <details class="card" open>
+        <summary style="cursor:pointer;font-weight:700;font-size:17px;font-family:var(--display)">عدّ بالفئات <span class="small muted" style="font-family:var(--font);font-weight:400">(اختياري، أسهل)</span></summary>
+        <div class="grid" style="margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))" id="notes"></div>
+      </details>
+    </div>
+    <aside class="card stack">
+      <div class="field">
+        <label for="counted">عدّيت كام في الدرج؟</label>
+        <div class="with-unit"><input class="input tnum" id="counted" inputmode="numeric" value="2700" style="font-size:22px;font-weight:700;min-height:56px"><span class="unit">ج.م.</span></div>
+      </div>
+      <div id="diff"></div>
+      <div class="field" id="reason-wrap" hidden>
+        <label for="reason">إيه سبب الفرق؟</label>
+        <textarea class="input" id="reason" rows="2" placeholder="مثلاً: ادّيت زبون باقي غلط"></textarea>
+      </div>
+      <div class="divider"></div>
+      <div class="field">
+        <label for="float">هتسيب فكة لبكرة</label>
+        <div class="with-unit"><input class="input tnum" id="float" inputmode="numeric" value="500"><span class="unit">ج.م.</span></div>
+      </div>
+      <div class="kv"><span class="k">هتسلّم لصاحب المحل</span><span class="v" id="handover">2,200 ج.م.</span></div>
+      <a class="btn btn-primary btn-lg btn-block" href="home-employee.html"><i data-icon="lock"></i>اقفل اليوم</a>
+      <p class="small muted">بعد القفل، عمليات النهارده بتتقفل على اليوم ده. أي تعديل بعد كده بيتسجل كعملية جديدة.</p>
+    </aside>
+  </div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { fmt, svg, icons } = window.Malaz;
+  const expected = 2700;
+  const notes = [200, 100, 50, 20, 10, 5, 1];
+  const start = { 200: 13, 100: 0, 50: 1, 20: 2, 10: 1, 5: 0, 1: 0 }; // = 2,700
+  const host = document.getElementById('notes');
+  host.innerHTML = notes.map((n) => `<div class="row between" style="flex-wrap:nowrap"><span class="bold">${n} جنيه</span>
+    <span class="stepper" data-note="${n}"><button type="button" data-step="-1" aria-label="أقل">${svg('minus', 18)}</button><input type="number" min="0" value="${start[n]}" aria-label="عدد ورق ${n} جنيه"><button type="button" data-step="1" aria-label="أكتر">${svg('plus', 18)}</button></span></div>`).join('');
+  const counted = document.getElementById('counted');
+  const fromNotes = () => {
+    let s = 0; host.querySelectorAll('[data-note]').forEach((st) => { s += +st.dataset.note * (+st.querySelector('input').value || 0); });
+    counted.value = s; update();
+  };
+  host.querySelectorAll('[data-note]').forEach((st) => {
+    const input = st.querySelector('input');
+    st.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { input.value = Math.max(0, (+input.value || 0) + +b.dataset.step); fromNotes(); }));
+    input.addEventListener('input', fromNotes);
+  });
+  function update() {
+    const c = +String(counted.value).replace(/[^0-9.]/g, '') || 0;
+    const d = c - expected;
+    const diff = document.getElementById('diff');
+    if (d === 0) diff.innerHTML = `<div class="alert a-ok">${svg('check', 18)}<span><b>مظبوط!</b> الدرج زي ما المفروض بالظبط.</span></div>`;
+    else diff.innerHTML = `<div class="alert a-warn">${svg('alert', 18)}<span><b>فيه ${d > 0 ? 'زيادة' : 'عجز'} ${fmt(Math.abs(d))} ج.م.</b> مش مشكلة، اكتب السبب وهيوصل لصاحب المحل.</span></div>`;
+    document.getElementById('reason-wrap').hidden = d === 0;
+    const fl = +document.getElementById('float').value || 0;
+    document.getElementById('handover').textContent = fmt(Math.max(0, c - fl)) + ' ج.م.';
+  }
+  counted.addEventListener('input', update);
+  document.getElementById('float').addEventListener('input', update);
+  update();
+});
+</script>
+</body>
+</html>
