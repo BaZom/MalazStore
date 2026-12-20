@@ -17,7 +17,7 @@ npm install
 npm run db:up             # Postgres in Docker (also creates the test database)
 npm run db:migrate
 npm run db:seed           # December example data: owner, ahmed, mohamed / SEED_PASSWORD
-npm run dev               # app on http://localhost:5173 (API on :3100)
+npm run dev               # app on http://localhost:5173, phones on the same Wi-Fi: http://<mac-ip>:5173
 ```
 
 | Command | What it does |
