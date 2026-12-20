@@ -1,20 +1,19 @@
 # Progress
 
+Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status only.
+
 ## Done
 - 2026-12-20 — Design approved: 26 HTML mockup pages in `mockups/` (Direction 1 "Friendly neighbour"), incl. suppliers and price history.
-- 2026-12-20 — Build rules in `CLAUDE.md`.
-- 2026-12-20 — Local git repo initialised; first docs-only commit on `main` (not pushed yet).
+- 2026-12-20 — Stack agreed; build rules in `CLAUDE.md`.
+- 2026-12-20 — Repo pushed to `github.com/BaZom/MalazStore` (`main`: plan, rules, mockups).
+- 2026-12-20 — Cleanup: removed duplicate design PDF, tidied mockup CSS, plan updated (story/test data, daily close, flags, permissions).
 
 ## Next
-- Setup step (block 0): repo, local Postgres (Docker), migrations, design tokens, seed = December story, CI.
-
-## Decisions
-- 2026-12-20 — Stack agreed (see `BUILD_PLAN.md` §1). Repo `BaZom/MalazStore`; review in GitHub Desktop + PRs.
-- 2026-12-20 — Offline login lasts 12 hours (owner said "some hours, mostly online"); configurable.
+- Setup step (block 0) on branch `setup`: project skeleton, local Postgres (Docker), first migration, design CSS, seed = December story (`BUILD_PLAN.md` §4), CI.
 
 ## Open questions (waiting for the owner)
-1. Repo visibility: it is readable without login (public?) — make it private?
-2. Owner to run `gh auth login` with the personal account so branches can be pushed and PRs opened.
+1. Repo is public — fine for now (owner, 2026-12-20); revisit before go-live.
+2. Domain name — needed at go-live.
 
 ## Ideas for later (not in v1)
 - Card / wallet payments, customer & supplier credit (آجل), receipts (print/WhatsApp), warranty tracking, expenses / net profit, offline purchases/returns/stock counts.
