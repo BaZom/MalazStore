@@ -40,4 +40,6 @@ Family shop app (ملاذ ستور), Arabic-first web app for phone + PC browser
 
 ## Workflow
 - One block at a time, in `BUILD_PLAN.md` order. Each block ends with its tests passing and a review by the owner before the next starts.
+- New features: a feature branch per block (`feature/block-01-access`, …) → pull request → the owner reviews (GitHub Desktop, then the PR) and merges.
+- Small docs/housekeeping changes go straight to `main`, only when the owner says so for that change.
 - Don't commit, push or deploy unless asked.
