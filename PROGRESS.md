@@ -8,11 +8,20 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - 2026-12-20 — Repo pushed to `github.com/BaZom/MalazStore` (`main`: plan, rules, mockups).
 - 2026-12-20 — Cleanup: removed duplicate design PDF, tidied mockup CSS, plan updated (story/test data, daily close, flags, permissions).
 
+- 2026-12-20 — Block 00 setup (branch `feature/block-00-setup`): project skeleton, Docker Postgres, first migration (users, suppliers, products, product_barcodes), design CSS + RTL shell (phone + PC), December base data seed, money + plural helpers, CI. 12 tests pass.
+
 ## Next
-- Setup step (block 0) on branch `setup`: project skeleton, local Postgres (Docker), first migration, design CSS, seed = December story (`BUILD_PLAN.md` §4), CI.
+- Owner reviews block 00 (PR). Then Block 01 — foundation & access (login, homes, permissions).
 
 ## Notes for later blocks
 - Block 02: products can have several barcodes. Mockups show one barcode field: add "add another barcode" on the product page, and when a scanned barcode is unknown offer "new product" or "add to an existing product". Search rules in `BUILD_PLAN.md` §2 (second name, Arabic letter normalising, no outside lookup).
+
+## Notes from block 00
+- Each block adds its own tables by migration; the full target schema stays in `BUILD_PLAN.md` §2.
+- Seed = the shop on 1 Dec (users, suppliers, products, barcodes). Stock, purchases and sales come from each block's tests.
+- Fonts load from Google for now; self-host them in block 04 for offline.
+- Node 26 runs the TypeScript server directly (no build step for the server).
+- `npm audit`: 4 moderate warnings, all inside drizzle-kit's dev tooling (old esbuild); not shipped to the app.
 
 ## Open questions (waiting for the owner)
 1. Repo is public — fine for now (owner, 2026-12-20); revisit before go-live.
