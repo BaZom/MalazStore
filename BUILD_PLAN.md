@@ -51,6 +51,7 @@ erDiagram
   returns ||--|{ return_lines : contains
   sale_lines ||--o{ return_lines : "returned"
   stock_counts ||--|{ stock_count_lines : contains
+  products ||--o{ product_barcodes : "has"
   products ||--o{ purchase_lines : ""
   products ||--o{ sale_lines : ""
   products ||--o{ stock_count_lines : ""
@@ -110,7 +111,6 @@ create table products (
   id               uuid primary key default gen_random_uuid(),
   name             text not null,
   category         text,
-  barcode          text unique,                  -- optional; an exact duplicate is refused
   default_price    integer not null check (default_price >= 0),
   min_price        integer not null check (min_price >= 0),
   on_hand          integer not null default 0,   -- cache of stock_movements; may go below 0
@@ -120,6 +120,14 @@ create table products (
   created_at       timestamptz not null default now()
 );
 create index products_name_idx on products (lower(name));
+
+create table product_barcodes (                  -- a product can have several barcodes (suppliers differ)
+  barcode    text primary key,                   -- one barcode belongs to one product only
+  product_id uuid not null references products,
+  created_by uuid not null references users,
+  created_at timestamptz not null default now()
+);
+create index product_barcodes_product_idx on product_barcodes (product_id);
 
 create table price_history (                     -- append-only, one row per change
   id          uuid primary key default gen_random_uuid(),
@@ -265,8 +273,9 @@ What each operation writes (one transaction each):
 | Opening stock | `stock_movements` (opening) + `price_history` (cost, source opening) + `products` cache |
 | Purchase | `purchases` + `purchase_lines` + `stock_movements` (purchase) + `price_history` when the cost changed + `products` cache (on_hand, avg_cost, last_cost, last_supplier_id) |
 | Sale | `sales` + `sale_lines` (cost snapshot + flags) + `stock_movements` (sale, negative) + `products.on_hand` |
-| Return | `returns` + `return_lines` + `stock_movements` (return) **only for resellable** pieces + `products.on_hand` |
+| Return | `returns` + `return_lines` + `stock_movements` (return) **only for resellable** pieces + `products.on_hand`; the refund is cash out of the drawer |
 | Stock count confirm | `stock_counts.status` + `stock_movements` (adjustment) for each difference + `products.on_hand` |
+| Add barcode to a product | `product_barcodes` (refused if the barcode belongs to another product) |
 | Price edit | `products` prices + `price_history` (sell, source manual, reason) |
 | Daily close | `daily_closes` |
 
@@ -337,6 +346,7 @@ Suppliers: **النيل للإلكترونيات** (العتبة) · **مخزن 
 - **No sale is ever blocked**: warn + flag for the owner instead.
 - **Offline**: works in the browser (service worker + IndexedDB); v1 scope in §2; offline login lasts 12 hours.
 - **Suppliers** required on every purchase; **price history** kept for cost and selling price.
+- Schema choices (owner, 2026-12-20): a product can have **several barcodes** (suppliers are chaotic), but one barcode never points to two products; **refunds come out of the drawer**; negative stock counts as 0 in the average-cost formula; receipt numbers **may skip**; **no separate activity log**; the owner can **mark alerts as seen**.
 - The family pays for the server; hosting is set up at go-live.
 - Brand: **Direction 1 — Friendly neighbour (الدكان الطيب)**: Tomato / Aubergine / Sun / Peach, Marhey + Readex Pro, Egyptian Arabic voice (`mockups/01-brand-directions.html`).
 

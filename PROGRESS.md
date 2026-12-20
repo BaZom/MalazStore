@@ -11,6 +11,9 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 ## Next
 - Setup step (block 0) on branch `setup`: project skeleton, local Postgres (Docker), first migration, design CSS, seed = December story (`BUILD_PLAN.md` §4), CI.
 
+## Notes for later blocks
+- Block 02: products can have several barcodes. Mockups show one barcode field: add "add another barcode" on the product page, and when a scanned barcode is unknown offer "new product" or "add to an existing product".
+
 ## Open questions (waiting for the owner)
 1. Repo is public — fine for now (owner, 2026-12-20); revisit before go-live.
 2. Domain name — needed at go-live.
