@@ -1,0 +1,66 @@
+// Tables for the setup step. Each later block adds its own tables (see BUILD_PLAN.md §2).
+import { boolean, check, index, integer, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+
+export const userRole = pgEnum('user_role', ['owner', 'employee']);
+
+export const users = pgTable('users', {
+  id: uuid().primaryKey().defaultRandom(),
+  username: text().notNull().unique(),
+  displayName: text().notNull(),
+  passwordHash: text().notNull(),
+  role: userRole().notNull().default('employee'),
+  active: boolean().notNull().default(true),
+  canSell: boolean().notNull().default(true),
+  canDailyClose: boolean().notNull().default(true),
+  canPurchase: boolean().notNull().default(false),
+  canAddProducts: boolean().notNull().default(false),
+  canReturn: boolean().notNull().default(false),
+  canStockCount: boolean().notNull().default(false),
+  canViewCosts: boolean().notNull().default(false),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
+export const suppliers = pgTable('suppliers', {
+  id: uuid().primaryKey().defaultRandom(),
+  name: text().notNull().unique(),
+  area: text(),
+  phone: text(),
+  notes: text(),
+  active: boolean().notNull().default(true),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
+// Money columns are integer piasters (1 EGP = 100).
+export const products = pgTable(
+  'products',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    altName: text(),
+    category: text(),
+    defaultPrice: integer().notNull(),
+    minPrice: integer().notNull(),
+    onHand: integer().notNull().default(0), // cache of stock_movements (block 03); may go below 0
+    avgCost: integer().notNull().default(0),
+    lastCost: integer(),
+    lastSupplierId: uuid().references(() => suppliers.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('products_default_price_check', sql`${t.defaultPrice} >= 0`),
+    check('products_min_price_check', sql`${t.minPrice} >= 0`),
+    index('products_name_idx').using('btree', sql`lower(${t.name})`),
+  ],
+);
+
+export const productBarcodes = pgTable(
+  'product_barcodes',
+  {
+    barcode: text().primaryKey(), // one barcode belongs to one product only
+    productId: uuid().notNull().references(() => products.id),
+    createdBy: uuid().notNull().references(() => users.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('product_barcodes_product_idx').on(t.productId)],
+);
