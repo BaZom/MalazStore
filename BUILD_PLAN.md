@@ -110,6 +110,7 @@ create table suppliers (
 create table products (
   id               uuid primary key default gen_random_uuid(),
   name             text not null,
+  alt_name         text,                         -- optional second name (Arabic or English); search checks it too
   category         text,
   default_price    integer not null check (default_price >= 0),
   min_price        integer not null check (min_price >= 0),
@@ -279,6 +280,8 @@ What each operation writes (one transaction each):
 | Price edit | `products` prices + `price_history` (sell, source manual, reason) |
 | Daily close | `daily_closes` |
 
+**Search (block 02):** each device searches its own copy of the product list (instant, works offline). A product matches when the typed text is part of `name` or `alt_name` (case ignored; Arabic letters normalised: أ إ آ → ا, ة → ه, ى → ي) or equals one of its barcodes exactly. An unknown barcode is **not** looked up outside: the user adds it to an existing product or creates a new one.
+
 Weighted average on purchase: `new_avg = (max(on_hand, 0) × avg_cost + qty × unit_cost) ÷ (max(on_hand, 0) + qty)`.
 
 Not in v1: an `audit_log` table — every row already has `created_by`/`created_at`, and stock and prices have their own ledgers.
@@ -347,6 +350,7 @@ Suppliers: **النيل للإلكترونيات** (العتبة) · **مخزن 
 - **Offline**: works in the browser (service worker + IndexedDB); v1 scope in §2; offline login lasts 12 hours.
 - **Suppliers** required on every purchase; **price history** kept for cost and selling price.
 - Schema choices (owner, 2026-12-20): a product can have **several barcodes** (suppliers are chaotic), but one barcode never points to two products; **refunds come out of the drawer**; negative stock counts as 0 in the average-cost formula; receipt numbers **may skip**; **no separate activity log**; the owner can **mark alerts as seen**.
+- Search (owner, 2026-12-20): Arabic letter variants count as the same; products get an optional **second name**; **no outside barcode lookup**.
 - The family pays for the server; hosting is set up at go-live.
 - Brand: **Direction 1 — Friendly neighbour (الدكان الطيب)**: Tomato / Aubergine / Sun / Peach, Marhey + Readex Pro, Egyptian Arabic voice (`mockups/01-brand-directions.html`).
 
