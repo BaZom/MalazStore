@@ -8,6 +8,6 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true, // reachable from phones on the same Wi-Fi (http://<mac-ip>:5173)
-    proxy: { '/api': 'http://localhost:3100' },
+    proxy: { '/api/': 'http://localhost:3100' }, // trailing slash: '/api' alone would also catch the module /api.ts
   },
 });
