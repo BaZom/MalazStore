@@ -20,12 +20,15 @@ npm run db:seed           # December example data: owner, ahmed, mohamed / SEED_
 npm run dev               # app on http://localhost:5173, phones on the same Wi-Fi: http://<mac-ip>:5173
 ```
 
+Log in as `owner`, `ahmed` or `mohamed` with `SEED_PASSWORD`. Employees' passwords are reset by the owner on the employees page; the owner's own password with `npm run user:reset-password -- owner` on the server.
+
 | Command | What it does |
 |---|---|
 | `npm test` | Tests (rebuilds the test database first) |
 | `npm run typecheck` | TypeScript check |
 | `npm run db:generate` | New migration after changing `src/server/db/schema.ts` |
 | `npm run build` / `npm start` | Production build / serve it on `PORT` |
+| `npm run user:reset-password -- <username>` | Set a new password on the server (for the owner's own forgotten password; asks for it twice, hidden). Logs that account out everywhere |
 
 ## Layout
 
