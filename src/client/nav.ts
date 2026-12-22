@@ -1,0 +1,73 @@
+// Screens and who sees them (mockups/assets/malaz.js NAV / BOTTOM). Screens arrive block by block;
+// until then they show a placeholder.
+import { can, type Me } from '../shared/permissions.ts';
+import type { IconName } from './Icon.tsx';
+
+export type Screen = { path: string; label: string; icon: IconName; block: number };
+
+const SCREENS: Screen[] = [
+  { path: '/', label: 'الرئيسية', icon: 'home', block: 1 },
+  { path: '/sell', label: 'بيع', icon: 'cart', block: 4 },
+  { path: '/purchase', label: 'شراء', icon: 'box', block: 3 },
+  { path: '/products', label: 'المنتجات', icon: 'tag', block: 2 },
+  { path: '/scan', label: 'امسح باركود', icon: 'barcode', block: 2 },
+  { path: '/suppliers', label: 'المورّدين', icon: 'truck', block: 3 },
+  { path: '/opening-stock', label: 'الرصيد الافتتاحي', icon: 'file', block: 3 },
+  { path: '/history', label: 'سجل العمليات', icon: 'list', block: 5 },
+  { path: '/stock-count', label: 'الجرد', icon: 'clipboard', block: 5 },
+  { path: '/alerts', label: 'التنبيهات', icon: 'bell', block: 5 },
+  { path: '/reports', label: 'التقارير', icon: 'chart', block: 6 },
+  { path: '/export', label: 'تصدير التقرير', icon: 'download', block: 6 },
+  { path: '/daily-close', label: 'قفل اليوم', icon: 'cash', block: 4 },
+  { path: '/employees', label: 'الموظفين', icon: 'users', block: 1 },
+  { path: '/more', label: 'المزيد', icon: 'grid', block: 1 },
+];
+
+export function screen(path: string, me: Me): Screen | undefined {
+  const s = SCREENS.find((x) => x.path === path);
+  // Employees see only their own operations in the history.
+  return s && me.role === 'employee' && s.path === '/history' ? { ...s, label: 'عملياتي' } : s;
+}
+
+const list = (me: Me, paths: (string | false)[]) => paths.filter((p): p is string => !!p).map((p) => screen(p, me)!);
+
+/** Side menu (PC). 'sep' draws a divider. */
+export function sideNav(me: Me): (Screen | 'sep')[] {
+  if (me.role === 'owner') {
+    return [
+      ...list(me, ['/', '/sell', '/purchase', '/products', '/suppliers', '/history', '/stock-count', '/alerts']),
+      'sep',
+      ...list(me, ['/reports', '/daily-close', '/employees']),
+    ];
+  }
+  return list(me, [
+    '/',
+    can(me, 'sell') && '/sell',
+    '/products',
+    can(me, 'purchase') && '/purchase',
+    can(me, 'stockCount') && '/stock-count',
+    '/history',
+    can(me, 'dailyClose') && '/daily-close',
+  ]);
+}
+
+/** Bottom bar (phone). */
+export function bottomNav(me: Me): Screen[] {
+  if (me.role === 'owner') return list(me, ['/', '/products', '/sell', '/reports', '/more']);
+  return list(me, ['/', '/products', can(me, 'sell') && '/sell', '/history', can(me, 'dailyClose') && '/daily-close']);
+}
+
+/** Tiles on the "more" page: the rest of the side menu that isn't on the bottom bar. */
+export function moreTiles(me: Me): Screen[] {
+  if (me.role === 'owner') {
+    return list(me, ['/purchase', '/suppliers', '/history', '/stock-count', '/alerts', '/daily-close', '/employees', '/opening-stock', '/export']);
+  }
+  const bottom = bottomNav(me).map((s) => s.path);
+  return sideNav(me).filter((s): s is Screen => s !== 'sep' && !bottom.includes(s.path));
+}
+
+/** Whether this user may open the screen. Employees get their menu, scanning and "more"; the rest is the owner's. */
+export function mayOpen(path: string, me: Me): boolean {
+  if (me.role === 'owner') return true;
+  return path === '/scan' || path === '/more' || sideNav(me).some((s) => s !== 'sep' && s.path === path);
+}

@@ -1,32 +1,55 @@
 import { useEffect, useState } from 'react';
-import { Icon, type IconName } from './Icon.tsx';
+import type { Me } from '../shared/permissions.ts';
+import { api, ApiError, logout, takeLoggedOutNotice } from './api.ts';
+import { Icon } from './Icon.tsx';
+import { initials } from './names.ts';
+import { bottomNav, mayOpen, screen, sideNav, type Screen } from './nav.ts';
+import { Login } from './pages/Login.tsx';
+import { Home } from './pages/Home.tsx';
+import { Employees } from './pages/Employees.tsx';
+import { More } from './pages/More.tsx';
 
-// Owner navigation from the mockups. Pages arrive block by block; until then they show a placeholder.
-type NavItem = { path: string; label: string; icon: IconName; block: number };
-
-const NAV: (NavItem | 'sep')[] = [
-  { path: '/', label: 'الرئيسية', icon: 'home', block: 1 },
-  { path: '/sell', label: 'بيع', icon: 'cart', block: 4 },
-  { path: '/purchase', label: 'شراء', icon: 'box', block: 3 },
-  { path: '/products', label: 'المنتجات', icon: 'tag', block: 2 },
-  { path: '/suppliers', label: 'المورّدين', icon: 'truck', block: 3 },
-  { path: '/history', label: 'سجل العمليات', icon: 'list', block: 5 },
-  { path: '/stock-count', label: 'الجرد', icon: 'clipboard', block: 5 },
-  { path: '/alerts', label: 'التنبيهات', icon: 'bell', block: 5 },
-  'sep',
-  { path: '/reports', label: 'التقارير', icon: 'chart', block: 6 },
-  { path: '/daily-close', label: 'قفل اليوم', icon: 'cash', block: 4 },
-  { path: '/employees', label: 'الموظفين', icon: 'users', block: 1 },
-];
-
-const BOTTOM = ['/', '/products', '/sell', '/reports'];
-
-const items = NAV.filter((n): n is NavItem => n !== 'sep');
+type State = { status: 'loading' } | { status: 'in'; me: Me } | { status: 'out'; notice: string | null } | { status: 'error'; message: string };
 
 export function App() {
+  const [state, setState] = useState<State>({ status: 'loading' });
+
+  useEffect(() => {
+    api<{ user: Me }>('/api/me').then(
+      ({ user }) => setState({ status: 'in', me: user }),
+      (err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) {
+          setState({ status: 'out', notice: err.code === 'deactivated' ? err.message : takeLoggedOutNotice() });
+        } else {
+          setState({ status: 'error', message: err instanceof ApiError ? err.message : 'حصلت مشكلة. جرّب تاني.' });
+        }
+      },
+    );
+  }, []);
+
+  if (state.status === 'loading') return null;
+  if (state.status === 'out') return <Login notice={state.notice} />;
+  if (state.status === 'error') {
+    return (
+      <main className="page narrow-page">
+        <div className="alert a-bad" role="alert">
+          <Icon name="alert" size={18} />
+          <span>{state.message}</span>
+        </div>
+      </main>
+    );
+  }
+  return <Shell me={state.me} />;
+}
+
+const today = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+function Shell({ me }: { me: Me }) {
   const path = window.location.pathname;
-  const current = items.find((n) => n.path === path);
-  const onBottom = BOTTOM.includes(path);
+  const bottom = bottomNav(me);
+  const onBottom = bottom.some((s) => s.path === path);
+  const role = me.role === 'owner' ? 'المالك' : 'موظف';
+  const narrow = path === '/more' || (path === '/' && me.role === 'employee'); // as in the mockups
 
   return (
     <div className="app">
@@ -35,16 +58,29 @@ export function App() {
           <span className="logo-bubble">ملاذ</span>
           <span className="t"><b>ملاذ ستور</b><small>MALAZ STORE</small></span>
         </a>
-        {NAV.map((n, i) =>
-          n === 'sep' ? (
+        {sideNav(me).map((s, i) =>
+          s === 'sep' ? (
             <div key={`sep-${i}`} className="side-sep" />
           ) : (
-            <a key={n.path} className={`side-link${n.path === path ? ' on' : ''}`} href={n.path} aria-current={n.path === path ? 'page' : undefined}>
-              <Icon name={n.icon} />
-              <span>{n.label}</span>
+            <a key={s.path} className={`side-link${s.path === path ? ' on' : ''}`} href={s.path} aria-current={s.path === path ? 'page' : undefined}>
+              <Icon name={s.icon} />
+              <span>{s.label}</span>
             </a>
           ),
         )}
+        <div className="side-user">
+          <span className="avatar">{initials(me.displayName)}</span>
+          <span>{me.displayName}<small>{role}</small></span>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ marginInlineStart: 'auto', width: 40, height: 40, background: 'transparent', borderColor: 'rgba(255,255,255,.2)', color: '#fff' }}
+            aria-label="خروج"
+            onClick={logout}
+          >
+            <Icon name="logout" size={18} />
+          </button>
+        </div>
       </nav>
 
       <div className="main">
@@ -53,69 +89,53 @@ export function App() {
             <span className="logo-bubble" style={{ fontSize: 15 }}>ملاذ</span>
             <span>ملاذ ستور</span>
           </a>
+          <span className="day">{today.format(new Date())}</span>
+          <span className="spacer" />
+          <a className="user-chip" href="/more" aria-label={`${me.displayName} · المزيد`} style={{ textDecoration: 'none' }}>
+            <span className="avatar">{initials(me.displayName)}</span>
+          </a>
         </header>
 
-        <main className="page">{path === '/' ? <Home /> : <Placeholder item={current} />}</main>
+        <main className={`page${narrow ? ' narrow-page' : ''}`}>
+          <Page path={path} me={me} />
+        </main>
 
-        <nav className="bottom-nav" aria-label="التنقل" style={{ ['--n' as string]: 5 }}>
-          {BOTTOM.map((p) => {
-            const n = items.find((x) => x.path === p)!;
+        <nav className="bottom-nav" aria-label="التنقل" style={{ ['--n' as string]: bottom.length }}>
+          {bottom.map((s) => {
+            const on = s.path === path || (s.path === '/more' && !onBottom);
             return (
-              <a key={p} href={p} className={`${p === '/sell' ? 'sell-tab ' : ''}${p === path ? 'on' : ''}`} aria-current={p === path ? 'page' : undefined}>
-                <Icon name={n.icon} size={22} />
-                <span>{n.label}</span>
+              <a key={s.path} href={s.path} className={`${s.path === '/sell' ? 'sell-tab ' : ''}${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
+                <Icon name={s.icon} size={22} />
+                <span>{s.label}</span>
               </a>
             );
           })}
-          <a href="/more" className={!onBottom ? 'on' : ''}>
-            <Icon name="grid" size={22} />
-            <span>المزيد</span>
-          </a>
         </nav>
       </div>
     </div>
   );
 }
 
-type Health = { ok: boolean; db: boolean };
-
-function Home() {
-  const [health, setHealth] = useState<Health | 'loading' | 'error'>('loading');
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json() as Promise<Health>)
-      .then(setHealth, () => setHealth('error'));
-  }, []);
-
-  const ready = typeof health === 'object' && health.ok && health.db;
-
-  return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1>أهلاً بيك في ملاذ ستور</h1>
-          <p>الأساس جاهز. الشاشات هتيجي واحدة ورا التانية.</p>
-        </div>
-      </div>
-      <div className={`alert ${ready ? 'a-ok' : health === 'loading' ? 'a-info' : 'a-bad'}`} role="status">
-        <Icon name={ready ? 'check' : health === 'loading' ? 'info' : 'alert'} size={18} />
-        <span>
-          {ready ? 'السيرفر وقاعدة البيانات شغالين.' : health === 'loading' ? 'بنتأكد من السيرفر…' : 'السيرفر أو قاعدة البيانات مش شغالين.'}
-        </span>
-      </div>
-    </div>
-  );
+function Page({ path, me }: { path: string; me: Me }) {
+  const s = screen(path, me);
+  if (!s) return <Message title="الصفحة دي مش موجودة" text="ارجع للرئيسية وكمّل من هناك." />;
+  if (!mayOpen(path, me)) return <Message title={s.label} text="الصفحة دي لصاحب المحل بس." />;
+  if (path === '/') return <Home me={me} />;
+  if (path === '/employees') return <Employees />;
+  if (path === '/more') return <More me={me} />;
+  return <Placeholder screen={s} />;
 }
 
-function Placeholder({ item }: { item: NavItem | undefined }) {
+function Placeholder({ screen }: { screen: Screen }) {
+  return <Message title={screen.label} text={`الصفحة دي جاية في بلوك ${screen.block}.`} />;
+}
+
+function Message({ title, text }: { title: string; text: string }) {
   return (
-    <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1>{item?.label ?? 'المزيد'}</h1>
-          <p>{item ? `الصفحة دي جاية في بلوك ${item.block}.` : 'القائمة دي جاية مع تسجيل الدخول في بلوك 1.'}</p>
-        </div>
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        <p>{text}</p>
       </div>
     </div>
   );
