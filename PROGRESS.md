@@ -15,16 +15,16 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - **Block 01 — foundation & access** on `feature/block-01-access` (branched from `feature/block-00-setup`).
   Scope (mockups: login, home-owner, home-employee, employees, more): login/logout with sessions, owner vs employee home, owner creates employees and sets permissions, deactivate (keeps history), server-side permission checks. Done when: tests prove login, wrong password, deactivated user refused, employee cannot reach owner-only API or see costs.
   Work plan: a sub-agent builds it from a narrow brief; the main session reviews.
-  Waiting for owner answers to the block 01 questions below before building.
+  Questions answered (see "Block 01 decisions"); building.
 
-## Block 01 questions (waiting for the owner)
-1. Stay logged in (online): how long on a device? Suggest 30 days, renewed on each use, until logout.
-2. Forgotten password: owner resets an employee's password. Owner forgets their own → reset by a server command. OK?
-3. Wrong passwords: suggest a 5-minute pause after 5 wrong tries for that username.
-4. Deactivated while logged in: logged out at once (next action). OK?
-5. One owner account only in v1?
-6. Home pages show sales/drawer/profit, which arrive in blocks 04–06. Suggest: build the homes now with quick actions only; each card appears with its block (no fake zeros).
-7. Password rule: suggest at least 8 characters, nothing else.
+## Block 01 decisions (owner, 2026-12-22)
+1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
+2. Forgotten password: the owner resets an employee's password; the owner's own is reset by a server command.
+3. Wrong passwords: a 5-minute pause after 5 wrong tries for that username.
+4. Deactivated while logged in: logged out at their next action.
+5. One owner account only in v1.
+6. Home pages: quick actions only for now; sales, drawer and profit cards arrive with blocks 04–06 (no fake zeros).
+7. Password rule: at least 8 characters, nothing else.
 
 ## Notes for later blocks
 - Block 02: products can have several barcodes. Mockups show one barcode field: add "add another barcode" on the product page, and when a scanned barcode is unknown offer "new product" or "add to an existing product". Search rules in `BUILD_PLAN.md` §2 (second name, Arabic letter normalising, no outside lookup).
