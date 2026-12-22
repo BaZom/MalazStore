@@ -1,0 +1,17 @@
+// Employees never see costs or profit (CLAUDE.md). Later blocks pass every product / report row
+// through hideCosts before sending it, and add new cost fields to COST_FIELDS.
+import { can, type Me } from '../shared/permissions.ts';
+
+export const COST_FIELDS = ['avgCost', 'lastCost'] as const;
+type CostField = (typeof COST_FIELDS)[number];
+
+/** A row whose cost fields may be missing. */
+export type MaybeCosts<T> = Omit<T, CostField> & Partial<T>;
+
+/** The row as-is for users who may see costs; otherwise a copy without the cost fields. */
+export function hideCosts<T extends object>(user: Me, row: T): MaybeCosts<T> {
+  if (can(user, 'viewCosts')) return row as MaybeCosts<T>;
+  const copy = { ...row } as Record<string, unknown>;
+  for (const field of COST_FIELDS) delete copy[field];
+  return copy as MaybeCosts<T>;
+}

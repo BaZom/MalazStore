@@ -1,4 +1,4 @@
-// Tables for the setup step. Each later block adds its own tables (see BUILD_PLAN.md §2).
+// Tables added so far, block by block (full target schema: BUILD_PLAN.md §2).
 import { boolean, check, index, integer, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -63,4 +63,17 @@ export const productBarcodes = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('product_barcodes_product_idx').on(t.productId)],
+);
+
+// Block 01: login sessions. The id is the SHA-256 (hex) of the random token kept in the cookie,
+// so a leaked database never holds a usable session token.
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: text().primaryKey(),
+    userId: uuid().notNull().references(() => users.id),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
 );

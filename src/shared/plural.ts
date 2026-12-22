@@ -21,3 +21,17 @@ export function pieces(n: number): string {
 export function stockLabel(onHand: number): string {
   return onHand === 0 ? 'خلصان' : pieces(onHand);
 }
+
+/** Minutes, e.g. for "wait 5 minutes": دقيقة واحدة، دقيقتين، 3 دقايق، 11 دقيقة. */
+export function minutes(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'دقيقة واحدة';
+    case 'two':
+      return 'دقيقتين';
+    case 'few':
+      return `${n} دقايق`;
+    default:
+      return `${n} دقيقة`;
+  }
+}

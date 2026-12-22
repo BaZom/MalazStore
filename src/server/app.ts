@@ -2,9 +2,17 @@ import { Hono } from 'hono';
 import { sql } from 'drizzle-orm';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { Db } from './db/client.ts';
+import { authRoutes, requireLogin, type AppEnv } from './auth.ts';
+import { employeeRoutes } from './employees.ts';
+
+// The only API routes that work without logging in.
+const PUBLIC = new Set(['/api/health', '/api/login', '/api/logout']);
 
 export function createApp(db: Db, options: { serveClient?: boolean } = {}) {
-  const app = new Hono();
+  const app = new Hono<AppEnv>();
+
+  const login = requireLogin(db);
+  app.use('/api/*', (c, next) => (PUBLIC.has(c.req.path) ? next() : login(c, next)));
 
   app.get('/api/health', async (c) => {
     try {
@@ -14,6 +22,9 @@ export function createApp(db: Db, options: { serveClient?: boolean } = {}) {
       return c.json({ ok: false, db: false }, 503);
     }
   });
+
+  app.route('/api', authRoutes(db));
+  app.route('/api/employees', employeeRoutes(db));
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 

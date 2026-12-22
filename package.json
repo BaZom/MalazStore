@@ -38,6 +38,7 @@
     "db:up": "docker compose up -d --wait",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node src/server/db/migrate.ts",
-    "db:seed": "node src/server/db/seed.ts"
+    "db:seed": "node src/server/db/seed.ts",
+    "user:reset-password": "node src/server/db/reset-password.ts"
   }
 }

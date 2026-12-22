@@ -12,4 +12,5 @@ function required(name: string): string {
 export const env = {
   databaseUrl: () => required('DATABASE_URL'),
   port: Number(process.env.PORT ?? 3100),
+  production: process.env.NODE_ENV === 'production',
 };
