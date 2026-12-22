@@ -17,7 +17,9 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
   Scope (mockups: login, home-owner, home-employee, employees, more): login/logout with sessions, owner vs employee home, owner creates employees and sets permissions, deactivate (keeps history), server-side permission checks. Done when: tests prove login, wrong password, deactivated user refused, employee cannot reach owner-only API or see costs.
   Work plan: a sub-agent builds it from a narrow brief; the main session reviews.
   Built; waiting for the owner's review and PR.
-- Block 02 — product catalog, after block 01 is merged.
+- **Block 02 — product catalog** on `feature/block-02-catalog` (branched from `feature/block-01-access` at `2787bbf`, before block 01's review, on the owner's request).
+  Scope (mockups: products, scan, product, product-new, product-history): product list + search (name, second name, barcode; Arabic letter normalising), camera scan + manual entry, product page, create / edit product, match an unknown barcode (new product or add to an existing one), several barcodes per product, owner's selling-price change with a reason → `price_history`, price history page. Done when: tests prove search matches (incl. Arabic variants and every barcode), a barcode can't belong to two products, a price change adds a history row and keeps the old one, employees never get cost fields.
+  Work plan: questions below first; then a sub-agent builds it; the main session reviews.
 
 ## Block 01 decisions (owner, 2026-12-22)
 1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
@@ -27,6 +29,20 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 5. One owner account only in v1.
 6. Home pages: quick actions only for now; sales, drawer and profit cards arrive with blocks 04–06 (no fake zeros).
 7. Password rule: at least 8 characters, nothing else.
+
+## Block 02 questions (waiting for the owner)
+1. Phones: iPhone, Android or both? (iPhone browsers have no built-in barcode reader → one small scanning library.) A USB barcode scanner on the PC works like a keyboard in the manual field.
+2. Camera on a phone needs a secure (HTTPS) page. For testing over Wi-Fi: a self-signed certificate in dev (phone warns once). OK?
+3. Who adds products: owner + employees with "يضيف منتجات". May those employees also edit name, second name, category and barcodes? Prices: owner only.
+4. Prices change only through the price form with a reason (owner); the edit screen changes everything except prices. "سبب تاني" opens a text box.
+5. Required: name, selling price, min price. Min price ≤ selling price (refused otherwise); selling price above 0.
+6. Category: dropdown of existing ones + "تصنيف جديد…" opens a text box. Drop the sub-type line ("فرشاة كهربائية"); the second name can carry it.
+7. Removing a barcode (a wrong scan): owner only, and only if no sale used it? (Sales come in block 04, so: owner only.)
+8. "Similar product" warning: same name after normalising (case, Arabic letters, spaces). "اعمل منتج مختلف" continues creating.
+9. Products are never deleted or hidden in v1.
+10. Employees see: name, barcodes, selling price, min price, stock. Not: cost, supplier, price history page. Is min price shown to employees?
+11. Stock column, stock filter chips, supplier, last operations, sold prices: added with blocks 03–05 (no fake zeros), as with the homes.
+12. Search loads the whole product list into the browser once and searches there (instant); the saved offline copy comes in block 04. Roughly how many products does the shop have?
 
 ## Notes for later blocks
 - Block 02: products can have several barcodes. Mockups show one barcode field: add "add another barcode" on the product page, and when a scanned barcode is unknown offer "new product" or "add to an existing product". Search rules in `BUILD_PLAN.md` §2 (second name, Arabic letter normalising, no outside lookup).
