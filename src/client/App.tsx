@@ -44,8 +44,38 @@ export function App() {
 
 const today = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+/**
+ * The current path. Clicks on the app's own links change it without reloading the page,
+ * so moving between screens doesn't blank the page (no router library needed).
+ */
+function usePath() {
+  const [path, setPath] = useState(window.location.pathname);
+  useEffect(() => {
+    const onPopState = () => setPath(window.location.pathname);
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element | null)?.closest?.('a');
+      if (!link || link.target || link.hasAttribute('download')) return;
+      const url = new URL(link.href);
+      if (url.origin !== window.location.origin) return;
+      e.preventDefault();
+      if (url.pathname === window.location.pathname) return;
+      window.history.pushState(null, '', url.pathname);
+      setPath(url.pathname);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('popstate', onPopState);
+    document.addEventListener('click', onClick);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      document.removeEventListener('click', onClick);
+    };
+  }, []);
+  return path;
+}
+
 function Shell({ me }: { me: Me }) {
-  const path = window.location.pathname;
+  const path = usePath();
   const bottom = bottomNav(me);
   const onBottom = bottom.some((s) => s.path === path);
   const role = me.role === 'owner' ? 'المالك' : 'موظف';
