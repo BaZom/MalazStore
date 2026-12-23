@@ -24,18 +24,29 @@ Log in as `owner`, `ahmed` or `mohamed` with `SEED_PASSWORD`. Employees' passwor
 
 | Command | What it does |
 |---|---|
+| `npm run dev:phone` | Same as `npm run dev`, but the app is served over **https** so phones can use the camera to scan (see below) |
 | `npm test` | Tests (rebuilds the test database first) |
 | `npm run typecheck` | TypeScript check |
 | `npm run db:generate` | New migration after changing `src/server/db/schema.ts` |
 | `npm run build` / `npm start` | Production build / serve it on `PORT` |
 | `npm run user:reset-password -- <username>` | Set a new password on the server (for the owner's own forgotten password; asks for it twice, hidden). Logs that account out everywhere |
 
+## Scanning with a phone's camera (dev)
+
+Phone browsers only open the camera on https. `npm run dev:phone` starts the same dev server over https with a self-signed certificate (made on the first run and kept in `node_modules/.vite`; nothing to commit).
+
+1. Mac and phone on the same Wi-Fi. Run `npm run dev:phone` and note the `Network:` address it prints, e.g. `https://192.168.1.20:5173`.
+2. Open that address on the phone. The browser warns that the connection isn't private (the certificate is self-made): iPhone Safari → "Show Details" → "visit this website"; Android Chrome → "Advanced" → "Proceed". Once per phone.
+3. Log in, open "امسح باركود" and allow the camera.
+
+Stop `npm run dev` first: both start the API on port 3100 and the app on 5173.
+
 ## Layout
 
 ```
 src/client/   React app (screens, styles ported from the mockups)
 src/server/   Hono API; db/ = schema, migrations runner, seed
-src/shared/   Code used by both (money, Arabic plurals)
+src/shared/   Code used by both (money, Arabic plurals, permissions, product search rules)
 drizzle/      SQL migrations (generated, committed)
 tests/        Vitest
 ```
