@@ -1,12 +1,12 @@
 // mockups/product.html — stock, prices, barcodes, the latest stock movements (quantities only), "اشتري منه",
-// where we bought it (users who see costs) and (owner) the latest price changes. "بيع" arrives with block 04,
-// the product's full history with block 05.
+// "بيع", where we bought it (users who see costs) and (owner) the latest price changes. The product's full
+// history arrives with block 05.
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
 import { pieces } from '../../shared/plural.ts';
 import { cleanBarcode, isValidBarcode, thumbText, type PriceChange, type Product } from '../../shared/products.ts';
-import { purchaseNumber } from '../../shared/stock.ts';
+import { purchaseNumber, saleNumber } from '../../shared/stock.ts';
 import type { ProductMovement, SupplierPrice } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
 import { Icon, type IconName } from '../Icon.tsx';
@@ -59,13 +59,31 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
           <Movements me={me} product={product} movements={movements} />
         </div>
         <aside className="stack">
-          {can(me, 'purchase') && (
+          {(can(me, 'purchase') || can(me, 'sell')) && (
             <section className="card">
               <h2 style={{ marginBottom: 12 }}>عايز تعمل إيه؟</h2>
-              <a className="btn btn-primary btn-block btn-lg" href={`/purchase?product=${product.id}`}>
-                <Icon name="box" />
-                اشتري منه
-              </a>
+              <div className="stack tight">
+                {can(me, 'purchase') && (
+                  <a className="btn btn-primary btn-block btn-lg" href={`/purchase?product=${product.id}`}>
+                    <Icon name="box" />
+                    اشتري منه
+                  </a>
+                )}
+                {can(me, 'sell') && (
+                  <>
+                    <a className={`btn ${can(me, 'purchase') ? 'btn-outline' : 'btn-primary btn-lg'} btn-block`} href={`/sell?product=${product.id}`}>
+                      <Icon name="cart" />
+                      بيع
+                    </a>
+                    {product.onHand <= 0 && (
+                      <div className="alert a-warn">
+                        <Icon name="alert" size={18} />
+                        <span>الرصيد صفر. تقدر تبيع عادي، بس البيعة هتتعلّم وتوصل تنبيه لصاحب المحل عشان يراجع الجرد.</span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </section>
           )}
           {supplierPrices && <BoughtFrom me={me} prices={supplierPrices} />}
@@ -157,7 +175,8 @@ function Movements({ me, product, movements }: { me: Me; product: Product; movem
         <div className="timeline">
           {movements.map((m) => {
             const look = MOVEMENT[m.kind];
-            const number = m.purchaseNumber !== null ? purchaseNumber(m.purchaseNumber) : null;
+            const number = m.purchaseNumber !== null ? purchaseNumber(m.purchaseNumber) : m.saleNumber !== null ? saleNumber(m.saleNumber) : null;
+            const href = m.purchaseId ? `/purchases/${m.purchaseId}` : `/sales/${m.saleId}`;
             const mayOpen = me.role === 'owner';
             return (
               <div className="tl-item" key={m.id}>
@@ -168,7 +187,7 @@ function Movements({ me, product, movements }: { me: Me; product: Product; movem
                     {number && (
                       <>
                         {' '}
-                        {mayOpen ? <a className="ltr" href={`/purchases/${m.purchaseId}`}>{number}</a> : <span className="ltr">{number}</span>}
+                        {mayOpen ? <a className="ltr" href={href}>{number}</a> : <span className="ltr">{number}</span>}
                       </>
                     )}
                   </div>

@@ -3,7 +3,7 @@ import { can, type Me } from '../shared/permissions.ts';
 import { api, ApiError, logout, takeLoggedOutNotice } from './api.ts';
 import { Icon } from './Icon.tsx';
 import { initials } from './names.ts';
-import { backPath, bottomNav, mayOpen, navPath, productRoute, purchaseRoute, screen, sideNav, type Screen } from './nav.ts';
+import { backPath, bottomNav, mayOpen, navPath, productRoute, purchaseRoute, saleRoute, screen, sideNav, type Screen } from './nav.ts';
 import { Login } from './pages/Login.tsx';
 import { Home } from './pages/Home.tsx';
 import { Employees } from './pages/Employees.tsx';
@@ -16,6 +16,9 @@ import { Scan } from './pages/Scan.tsx';
 import { Purchase } from './pages/Purchase.tsx';
 import { PurchaseDone } from './pages/PurchaseDone.tsx';
 import { Suppliers } from './pages/Suppliers.tsx';
+import { Sell } from './pages/Sell.tsx';
+import { SaleDone } from './pages/SaleDone.tsx';
+import { DailyClose } from './pages/DailyClose.tsx';
 
 type State = { status: 'loading' } | { status: 'in'; me: Me } | { status: 'out'; notice: string | null } | { status: 'error'; message: string };
 
@@ -93,7 +96,7 @@ function Shell({ me }: { me: Me }) {
   const bottom = bottomNav(me);
   const onBottom = bottom.some((s) => s.path === lit);
   const role = me.role === 'owner' ? 'المالك' : 'موظف';
-  const narrow = path === '/more' || path === '/scan' || purchaseRoute(path) !== null || (path === '/' && me.role === 'employee'); // as in the mockups
+  const narrow = path === '/more' || path === '/scan' || purchaseRoute(path) !== null || saleRoute(path) !== null || (path === '/' && me.role === 'employee'); // as in the mockups
 
   return (
     <div className="app">
@@ -182,6 +185,11 @@ function Page({ path, me }: { path: string; me: Me }) {
     if (!can(me, 'purchase')) return <Message title="الشراء" text="مش مسموحلك تسجّل شراء. كلّم صاحب المحل." />;
     return <PurchaseDone me={me} id={purchaseId} />;
   }
+  const saleId = saleRoute(path);
+  if (saleId) {
+    if (!can(me, 'sell')) return <Message title="البيع" text="مش مسموحلك تبيع. كلّم صاحب المحل." />;
+    return <SaleDone id={saleId} />;
+  }
   const s = screen(path, me);
   if (!s) return <Message title="الصفحة دي مش موجودة" text="ارجع للرئيسية وكمّل من هناك." />;
   if (!mayOpen(path, me)) return <Message title={s.label} text="الصفحة دي لصاحب المحل بس." />;
@@ -192,6 +200,8 @@ function Page({ path, me }: { path: string; me: Me }) {
   if (path === '/scan') return <Scan me={me} />;
   if (path === '/purchase') return <Purchase me={me} />;
   if (path === '/suppliers') return <Suppliers />;
+  if (path === '/sell') return <Sell me={me} />;
+  if (path === '/daily-close') return <DailyClose />;
   return <Placeholder screen={s} />;
 }
 

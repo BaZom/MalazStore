@@ -86,10 +86,16 @@ export function purchaseRoute(path: string): string | null {
   return /^\/purchases\/([0-9a-f-]{36})$/i.exec(path)?.[1] ?? null;
 }
 
-/** The menu entry that is lit: product screens and scanning belong to "المنتجات", saved purchases to "شراء" (as in the mockups). */
+/** A saved sale (its done page): /sales/<id>. */
+export function saleRoute(path: string): string | null {
+  return /^\/sales\/([0-9a-f-]{36})$/i.exec(path)?.[1] ?? null;
+}
+
+/** The menu entry that is lit: product screens and scanning belong to "المنتجات", saved purchases to "شراء", saved sales to "بيع" (as in the mockups). */
 export function navPath(path: string): string {
   if (path === '/scan' || path.startsWith('/products/')) return '/products';
   if (path.startsWith('/purchases/')) return '/purchase';
+  if (path.startsWith('/sales/')) return '/sell';
   return path;
 }
 

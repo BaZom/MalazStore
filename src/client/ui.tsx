@@ -31,6 +31,14 @@ export function dayMonth(when: string | Date): string {
   return (cairoToday(d).slice(0, 4) === cairoToday().slice(0, 4) ? dayMonthFormat : dayMonthYearFormat).format(d);
 }
 
+const timeFormat = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo' });
+
+/** A saved time: "2:41 م" today, "5 ديسمبر · 2:41 م" on another day (Cairo). */
+export function timeWhen(iso: string): string {
+  const time = timeFormat.format(new Date(iso));
+  return cairoToday(new Date(iso)) === cairoToday() ? time : `${dayMonth(iso)} · ${time}`;
+}
+
 /** Where a cost came from: "3 ديسمبر، P-0003" (or "1 ديسمبر، رصيد افتتاحي" for old opening-stock rows). */
 export const priceWhen = (p: Pick<SupplierPrice, 'at' | 'source' | 'purchaseNumber'>) =>
   `${dayMonth(p.at)}، ${p.source === 'opening' ? 'رصيد افتتاحي' : purchaseNumber(p.purchaseNumber ?? 0)}`;
