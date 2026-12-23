@@ -1,5 +1,5 @@
 // Tables added so far, block by block (full target schema: BUILD_PLAN.md §2).
-import { boolean, check, index, integer, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgEnum, pgTable, serial, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const userRole = pgEnum('user_role', ['owner', 'employee']);
@@ -88,6 +88,68 @@ export const priceHistory = pgTable(
     check('price_history_price_check', sql`${t.price} >= 0`),
     index('price_history_product_idx').on(t.productId, t.createdAt),
   ],
+);
+
+// Block 03: purchasing and the stock ledger. Stock is never edited directly: every change is a
+// stock_movements row, and products.on_hand / avg_cost / last_cost / last_supplier_id are caches
+// updated in the same transaction.
+export const movementType = pgEnum('movement_type', ['opening', 'purchase', 'sale', 'return', 'adjustment']);
+export const paidFrom = pgEnum('paid_from', ['drawer', 'outside']);
+
+export const purchases = pgTable(
+  'purchases',
+  {
+    id: uuid().primaryKey().defaultRandom(), // made by the app per purchase screen: the same id twice = saved once
+    number: serial().notNull().unique(), // P-0001 (numbers may skip)
+    supplierId: uuid().notNull().references(() => suppliers.id),
+    paidFrom: paidFrom().notNull(), // drawer money counts in the daily close (block 04)
+    total: integer().notNull(),
+    note: text(),
+    createdBy: uuid().notNull().references(() => users.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    // Owner decision 4: a purchase is never edited or deleted; the owner may cancel it (the row stays).
+    cancelledAt: timestamp({ withTimezone: true }),
+    cancelledBy: uuid().references(() => users.id),
+  },
+  (t) => [check('purchases_total_check', sql`${t.total} >= 0`), index('purchases_supplier_idx').on(t.supplierId, t.createdAt)],
+);
+
+export const purchaseLines = pgTable(
+  'purchase_lines',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    purchaseId: uuid().notNull().references(() => purchases.id),
+    productId: uuid().notNull().references(() => products.id),
+    qty: integer().notNull(),
+    unitCost: integer().notNull(),
+    // The product's cache just before this purchase, so a cancel puts it back exactly.
+    onHandBefore: integer().notNull(),
+    avgCostBefore: integer().notNull(),
+    lastCostBefore: integer(),
+    lastSupplierIdBefore: uuid().references(() => suppliers.id),
+    costChanged: boolean().notNull(), // this line wrote a price_history cost row
+  },
+  (t) => [
+    check('purchase_lines_qty_check', sql`${t.qty} > 0`),
+    check('purchase_lines_unit_cost_check', sql`${t.unitCost} >= 0`),
+    unique('purchase_lines_purchase_product_unique').on(t.purchaseId, t.productId), // owner decision 9: one line per product
+    index('purchase_lines_product_idx').on(t.productId),
+  ],
+);
+
+export const stockMovements = pgTable(
+  'stock_movements',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    productId: uuid().notNull().references(() => products.id),
+    type: movementType().notNull(),
+    qtyDelta: integer().notNull(),
+    unitCost: integer().notNull(), // cost of these pieces
+    sourceId: uuid(), // purchase_line id (purchase), price_history id (opening / opening correction), later sale_line …
+    createdBy: uuid().notNull().references(() => users.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('stock_movements_qty_delta_check', sql`${t.qtyDelta} <> 0`), index('stock_movements_product_idx').on(t.productId, t.createdAt)],
 );
 
 // Block 01: login sessions. The id is the SHA-256 (hex) of the random token kept in the cookie,

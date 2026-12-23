@@ -1,12 +1,15 @@
 // Block 02: the product catalog. Prices are never overwritten: a change adds a price_history row.
 // Employees never get costs or the supplier (hideCosts) nor the price history (owner only).
+// Block 03 adds stock (on_hand, movements) for everyone and the supplier prices for users who see costs.
 import { Hono, type Context } from 'hono';
 import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { priceHistory, productBarcodes, products, suppliers, users } from './db/schema.ts';
+import { priceHistory, productBarcodes, products, purchaseLines, purchases, suppliers, users } from './db/schema.ts';
 import { fail, requireOwner, requirePermission, type AppEnv } from './auth.ts';
 import { hideCosts } from './costs.ts';
-import type { Me } from '../shared/permissions.ts';
+import { isUniqueViolation, optionalText, readBody, type Tx } from './body.ts';
+import { can, type Me } from '../shared/permissions.ts';
+import { costEvents, productMovements, supplierPrices } from './ledger.ts';
 import {
   CATEGORY_MAX,
   cleanBarcode,
@@ -19,25 +22,8 @@ import {
   type Product,
 } from '../shared/products.ts';
 
-type Body = Record<string, unknown>;
-type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
-
 const MAX_BARCODES = 20;
 const NEW_PRODUCT_REASON = 'منتج جديد';
-
-async function readBody(c: Context): Promise<Body | null> {
-  const body: unknown = await c.req.json().catch(() => null);
-  return body && typeof body === 'object' && !Array.isArray(body) ? (body as Body) : null;
-}
-
-/** Optional text: missing or empty → null; too long or not text → 'invalid'. */
-function optionalText(value: unknown, max: number): string | null | 'invalid' {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') return 'invalid';
-  const text = value.replace(/\s+/g, ' ').trim();
-  if (!text) return null;
-  return text.length <= max ? text : 'invalid';
-}
 
 /** One barcode as sent, or null when it isn't a valid one. */
 function readBarcode(value: unknown): string | null {
@@ -59,11 +45,6 @@ function readBarcodes(value: unknown): string[] | null {
   return codes;
 }
 
-const isUniqueViolation = (e: unknown) => {
-  const err = e as { code?: string; cause?: { code?: string } } | null;
-  return err?.code === '23505' || err?.cause?.code === '23505';
-};
-
 const badBody = (c: Context) => fail(c, 400, 'invalid_body', 'البيانات مش مظبوطة.');
 const notFound = (c: Context) => fail(c, 404, 'not_found', 'المنتج ده مش موجود.');
 const badName = (c: Context) => fail(c, 400, 'invalid_name', `اكتب اسم المنتج (لحد ${NAME_MAX} حرف).`);
@@ -78,9 +59,11 @@ const productColumns = {
   category: products.category,
   defaultPrice: products.defaultPrice,
   minPrice: products.minPrice,
+  onHand: products.onHand,
   avgCost: products.avgCost,
   lastCost: products.lastCost,
   lastSupplierId: products.lastSupplierId,
+  lastSupplierName: suppliers.name,
 };
 
 export function productRoutes(db: Db) {
@@ -92,6 +75,7 @@ export function productRoutes(db: Db) {
     const rows = await db
       .select(productColumns)
       .from(products)
+      .leftJoin(suppliers, eq(suppliers.id, products.lastSupplierId))
       .where(ids ? inArray(products.id, ids) : undefined)
       .orderBy(asc(sql`lower(${products.name})`));
     const codes = await db
@@ -171,11 +155,15 @@ export function productRoutes(db: Db) {
     return c.json({ product: view(c.get('user'), product) });
   });
 
+  // Everyone: the product and its latest stock movements (quantities only). Users who may see costs: where
+  // we bought it and at what price. Owner: the price history.
   app.get('/:id', async (c) => {
     const user = c.get('user');
     const product = await loadProduct(c.req.param('id'));
     if (!product) return notFound(c);
-    if (user.role !== 'owner') return c.json({ product: view(user, product) });
+    const movements = await productMovements(db, product.id);
+    const costs = can(user, 'viewCosts') ? { supplierPrices: supplierPrices((await costEvents(db, [product.id])).get(product.id) ?? []) } : {};
+    if (user.role !== 'owner') return c.json({ product: view(user, product), movements, ...costs });
 
     const rows = await db
       .select({
@@ -189,14 +177,24 @@ export function productRoutes(db: Db) {
         reason: priceHistory.reason,
         createdByName: users.displayName,
         createdAt: priceHistory.createdAt,
+        purchaseId: purchases.id,
+        purchaseNumber: purchases.number,
+        purchaseQty: purchaseLines.qty,
+        purchaseCancelledAt: purchases.cancelledAt,
       })
       .from(priceHistory)
       .innerJoin(users, eq(users.id, priceHistory.createdBy))
       .leftJoin(suppliers, eq(suppliers.id, priceHistory.supplierId))
+      .leftJoin(purchaseLines, and(eq(priceHistory.source, 'purchase'), eq(purchaseLines.id, priceHistory.sourceId)))
+      .leftJoin(purchases, eq(purchases.id, purchaseLines.purchaseId))
       .where(eq(priceHistory.productId, product.id))
       .orderBy(asc(priceHistory.createdAt));
-    const history: PriceChange[] = rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
-    return c.json({ product: view(user, product), history });
+    const history: PriceChange[] = rows.map(({ purchaseId, purchaseNumber, purchaseQty, purchaseCancelledAt, ...r }) => ({
+      ...r,
+      createdAt: r.createdAt.toISOString(),
+      purchase: purchaseId ? { id: purchaseId, number: purchaseNumber!, qty: purchaseQty!, cancelled: purchaseCancelledAt !== null } : null,
+    }));
+    return c.json({ product: view(user, product), movements, ...costs, history });
   });
 
   // New product: starts at 0 stock and no cost; its first selling price goes into the history.

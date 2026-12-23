@@ -5,6 +5,10 @@ import type { Db } from './db/client.ts';
 import { authRoutes, requireLogin, type AppEnv } from './auth.ts';
 import { employeeRoutes } from './employees.ts';
 import { productRoutes } from './products.ts';
+import { supplierRoutes } from './suppliers.ts';
+import { purchaseRoutes } from './purchases.ts';
+import { openingRoutes } from './opening.ts';
+import { homeRoutes } from './home.ts';
 
 // The only API routes that work without logging in.
 const PUBLIC = new Set(['/api/health', '/api/login', '/api/logout']);
@@ -27,6 +31,10 @@ export function createApp(db: Db, options: { serveClient?: boolean } = {}) {
   app.route('/api', authRoutes(db));
   app.route('/api/employees', employeeRoutes(db));
   app.route('/api/products', productRoutes(db));
+  app.route('/api/suppliers', supplierRoutes(db));
+  app.route('/api/purchases', purchaseRoutes(db));
+  app.route('/api/opening-stock', openingRoutes(db));
+  app.route('/api/home', homeRoutes(db));
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 

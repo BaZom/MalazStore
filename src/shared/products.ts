@@ -8,9 +8,11 @@ export type Product = {
   category: string | null;
   defaultPrice: number; // piasters
   minPrice: number; // piasters
+  onHand: number; // pieces in the shop (cache of stock_movements); may be below 0 once selling starts
   avgCost?: number;
   lastCost?: number | null;
   lastSupplierId?: string | null;
+  lastSupplierName?: string | null;
   barcodes: string[];
 };
 
@@ -26,6 +28,8 @@ export type PriceChange = {
   reason: string | null;
   createdByName: string;
   createdAt: string; // ISO time
+  /** Cost rows from a purchase: which one, how many pieces, and whether it was cancelled later. */
+  purchase: { id: string; number: number; qty: number; cancelled: boolean } | null;
 };
 
 /** Reasons offered in the owner's "change selling price" form (mockups/product-history.html). */
