@@ -35,7 +35,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
   Done when (December story): S-0001 by أحمد, iO9 2 × 1,100, cash 2,200 → iO9 stock 3, cost snapshot 1,900, no flags, iO9 price still 1,200; close on 5 Dec: 500 + 2,200 = 2,700 expected, 2,700 counted → difference 0, hand over 2,200, leave 500; a sale sent twice saves once; below-minimum and past-stock sales are saved and flagged; two sales of the last piece at once are both saved (stock −1, no lost update); employees never get costs.
   Proposed split: **04a** online sales + daily close (all money logic and the tests), then **04b** offline + sync (needs `vite-plugin-pwa`, `workbox-window`, `dexie`, as BUILD_PLAN §1 says). The sale id and sale time are sent by the device from 04a, so 04b doesn't change the API.
   Doc conflicts found: the original design says "out-of-stock items are disabled" / "concurrent oversell prevented" — BUILD_PLAN (sales never blocked) wins; BUILD_PLAN §1 says hosting at block 04, §3/§5 say at go-live; Zod is listed but not used (requests are checked by hand in `src/server/body.ts`).
-  Planned by a read-only sub-agent; waiting for the owner's answers to "Block 04 questions".
+  Planned by a read-only sub-agent; the owner agreed to every recommendation (see "Block 04 decisions"), including the split. **04a** is built first by a sub-agent; the main session reviews.
 
 ## Block 01 decisions (owner, 2026-12-22)
 1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
@@ -156,7 +156,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - Node 26 runs the TypeScript server directly (no build step for the server).
 - `npm audit`: 4 moderate warnings, all inside drizzle-kit's dev tooling (old esbuild); not shipped to the app.
 
-## Block 04 questions (waiting for the owner) — recommendation in brackets
+## Block 04 decisions (owner, 2026-12-23) — all as recommended (in brackets)
 1. Opening float on the very first close. [The first close asks for it; after that it is the previous close's "float left".]
 2. A wrong sale before returns exist (block 05). [No cancel in 04; returns come in block 05.]
 3. Discount on the whole cart. [No, price per line only, as in the mockup.]
