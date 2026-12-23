@@ -1,7 +1,8 @@
 // Owner adjustments 2026-12-23 (item 4): barcode stickers, printed from the browser on any printer. Each
 // sticker: the product's name, its shop EAN-13 drawn as bars (our own small SVG, no library) and the digits.
 // From the product page: one product, 1 copy. From the products list: the products shown, one copy per piece
-// in the shop (at least 1). Only the stickers are printed (@media print in malaz.css). Anyone who sees products.
+// in the shop (at least 1). From a saved purchase: its products, one copy per piece bought. Copies of the same
+// product fill the sheet side by side. Only the stickers are printed (@media print in malaz.css). Anyone who sees products.
 import { useEffect, useState } from 'react';
 import { ean13Modules, isEan13 } from '../../shared/barcode.ts';
 import { stickerCount } from '../../shared/plural.ts';
@@ -13,9 +14,13 @@ import { errorText, NoticeBox, StockBadge } from '../ui.tsx';
 /** Most copies of one product in one go (keeps the page light). */
 const MAX_COPIES = 500;
 
-/** The stickers page for these products; `perPiece`: one copy per piece in the shop, else 1 each. */
-export function stickersPath(ids: string[], perPiece = false): string {
-  return `/products/stickers?ids=${ids.join(',')}${perPiece ? '&copies=stock' : ''}`;
+/**
+ * The stickers page for these products. Copies: 'stock' = one per piece in the shop; a list = that many for
+ * each product, in the same order as `ids` (e.g. the pieces of a purchase); none = 1 each.
+ */
+export function stickersPath(ids: string[], copies?: 'stock' | number[]): string {
+  const n = copies === 'stock' ? '&copies=stock' : copies ? `&n=${copies.join(',')}` : '';
+  return `/products/stickers?ids=${ids.join(',')}${n}`;
 }
 
 const parseCopies = (text: string) => (/^\d+$/.test(text.trim()) ? Math.min(Number(text.trim()), MAX_COPIES) : 0);
@@ -24,6 +29,7 @@ export function Stickers() {
   const params = new URLSearchParams(window.location.search);
   const ids = (params.get('ids') ?? '').split(',').filter((id) => /^[0-9a-f-]{36}$/i.test(id));
   const perPiece = params.get('copies') === 'stock';
+  const asked = new Map(ids.map((id, i) => [id, parseCopies((params.get('n') ?? '').split(',')[i] ?? '')]));
   const [products, setProducts] = useState<Product[] | null>(null);
   const [copies, setCopies] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -34,7 +40,8 @@ export function Stickers() {
         const byId = new Map(r.products.map((p) => [p.id, p]));
         const chosen = ids.flatMap((id) => byId.get(id) ?? []).filter((p) => p.barcode && isEan13(p.barcode));
         setProducts(chosen);
-        setCopies(Object.fromEntries(chosen.map((p) => [p.id, String(perPiece ? Math.min(Math.max(p.onHand, 1), MAX_COPIES) : 1)])));
+        const first = (p: Product) => (perPiece ? Math.min(Math.max(p.onHand, 1), MAX_COPIES) : asked.get(p.id) || 1);
+        setCopies(Object.fromEntries(chosen.map((p) => [p.id, String(first(p))])));
       },
       (err: unknown) => setLoadError(errorText(err)),
     );

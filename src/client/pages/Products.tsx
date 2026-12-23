@@ -61,7 +61,7 @@ export function Products({ me }: { me: Me }) {
         </div>
         <div className="actions">
           {found.length > 0 && (
-            <a className="btn btn-outline" href={stickersPath(found.map((p) => p.id), true)} title="اطبع ملصقات الباركود للمنتجات اللي ظاهرة">
+            <a className="btn btn-outline" href={stickersPath(found.map((p) => p.id), 'stock')} title="اطبع ملصقات الباركود للمنتجات اللي ظاهرة">
               <Icon name="barcode" />
               اطبع الباركود
             </a>

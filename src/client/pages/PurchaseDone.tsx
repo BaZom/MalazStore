@@ -2,16 +2,17 @@
 // paid only (owner decision 5). Owner: cost changes, "غيّر سعر البيع" when a cost reached the selling
 // price (decision 13), and cancel while none of its products moved since (decision 4). Owner adjustments
 // 2026-12-23: what was paid, the rest owed and its due day; selling prices changed by the purchase; a cancel
-// keeps what was paid as a credit with the supplier.
+// keeps what was paid as a credit with the supplier; "اطبع الباركود" for its products, one sticker per piece.
 import { useEffect, useState } from 'react';
 import { formatAmount, formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
-import { pieces } from '../../shared/plural.ts';
+import { pieces, stickerCount } from '../../shared/plural.ts';
 import { thumbText } from '../../shared/products.ts';
 import { purchaseNumber } from '../../shared/stock.ts';
 import { cairoToday, PAID_FROM_LABELS, type PurchaseView } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
 import { Icon } from '../Icon.tsx';
+import { stickersPath } from './Stickers.tsx';
 import { count, dayMonth, errorText, NoticeBox, type Notice } from '../ui.tsx';
 
 /** The Cairo day (YYYY-MM-DD) of a saved time. */
@@ -149,6 +150,12 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
         </div>
 
         <NoticeBox notice={notice} />
+        {!cancelled && (
+          <a className="btn btn-outline btn-block" href={stickersPath(purchase.lines.map((l) => l.productId), purchase.lines.map((l) => l.qty))}>
+            <Icon name="barcode" />
+            اطبع الباركود للبضاعة دي ({stickerCount(totalPieces)})
+          </a>
+        )}
         <div className="grid g2">
           <a className="btn btn-primary btn-block" href="/purchase"><Icon name="plus" />شراء جديد</a>
           <a className="btn btn-outline btn-block" href="/">الرئيسية</a>
