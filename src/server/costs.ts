@@ -1,8 +1,8 @@
-// Employees never see costs or profit (CLAUDE.md). Later blocks pass every product / report row
-// through hideCosts before sending it, and add new cost fields to COST_FIELDS.
+// Employees never see costs or profit (CLAUDE.md), nor the supplier (block 02 decision 10). Later blocks
+// pass every product / report row through hideCosts before sending it, and add new cost fields to COST_FIELDS.
 import { can, type Me } from '../shared/permissions.ts';
 
-export const COST_FIELDS = ['avgCost', 'lastCost'] as const;
+export const COST_FIELDS = ['avgCost', 'lastCost', 'lastSupplierId'] as const;
 type CostField = (typeof COST_FIELDS)[number];
 
 /** A row whose cost fields may be missing. */

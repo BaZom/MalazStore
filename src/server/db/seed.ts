@@ -4,7 +4,7 @@
 import { hash } from '@node-rs/argon2';
 import { count } from 'drizzle-orm';
 import { createDb, type Db } from './client.ts';
-import { productBarcodes, products, suppliers, users } from './schema.ts';
+import { priceHistory, productBarcodes, products, suppliers, users } from './schema.ts';
 
 export const SEED = {
   users: [
@@ -22,6 +22,9 @@ export const SEED = {
     { name: 'Ugreen Tracker', altName: 'جهاز تتبع يوجرين', category: 'إكسسوارات موبايل', defaultPrice: 20_000, minPrice: 17_000, barcode: '6957303861231' },
     { name: 'Braun Thermoscan 7', altName: 'ترمومتر براون', category: 'أجهزة صحية', defaultPrice: 85_000, minPrice: 75_000, barcode: '4022167700124' },
   ],
+  /** Each product's first selling price is recorded as of opening day (price history starts on 1 Dec). */
+  openingDay: new Date('2026-12-01T09:00:00+02:00'),
+  openingReason: 'أول سعر على السيستم',
 };
 
 export async function seed(db: Db, password: string) {
@@ -49,6 +52,16 @@ export async function seed(db: Db, password: string) {
     for (const { barcode, ...p } of SEED.products) {
       const [product] = await tx.insert(products).values(p).returning({ id: products.id });
       await tx.insert(productBarcodes).values({ barcode, productId: product!.id, createdBy: owner.id });
+      await tx.insert(priceHistory).values({
+        productId: product!.id,
+        kind: 'sell',
+        price: p.defaultPrice,
+        minPrice: p.minPrice,
+        source: 'opening',
+        reason: SEED.openingReason,
+        createdBy: owner.id,
+        createdAt: SEED.openingDay,
+      });
     }
   });
 }

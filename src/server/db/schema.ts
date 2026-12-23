@@ -65,6 +65,31 @@ export const productBarcodes = pgTable(
   (t) => [index('product_barcodes_product_idx').on(t.productId)],
 );
 
+// Block 02: price ledger, append-only, one row per change (cost rows arrive with purchases in block 03).
+export const priceKind = pgEnum('price_kind', ['cost', 'sell']);
+export const priceSource = pgEnum('price_source', ['opening', 'purchase', 'manual']);
+
+export const priceHistory = pgTable(
+  'price_history',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    productId: uuid().notNull().references(() => products.id),
+    kind: priceKind().notNull(),
+    price: integer().notNull(),
+    minPrice: integer(), // sell rows only
+    supplierId: uuid().references(() => suppliers.id), // cost rows only
+    source: priceSource().notNull(),
+    sourceId: uuid(), // purchase_line id for purchase rows
+    reason: text(), // required for manual rows
+    createdBy: uuid().notNull().references(() => users.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('price_history_price_check', sql`${t.price} >= 0`),
+    index('price_history_product_idx').on(t.productId, t.createdAt),
+  ],
+);
+
 // Block 01: login sessions. The id is the SHA-256 (hex) of the random token kept in the cookie,
 // so a leaked database never holds a usable session token.
 export const sessions = pgTable(
