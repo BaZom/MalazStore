@@ -52,6 +52,14 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 11. (Not answered; follows the block 01 home rule) stock, supplier, last operations and sold prices are added with blocks 03–05, no fake zeros.
 12. Open: rough number of products (doesn't block the build).
 
+## Block 03 rework (owner review, 2026-12-23) — replaces decisions 1–3 and 8 below
+1. No opening stock screen. What's on the shelf is entered as a **purchase with a past date** (it was a purchase anyway). Date: today by default, any past date, never future. Reports count a purchase in the month of its date. Average cost follows the order purchases are entered.
+2. Past-dated purchases may use supplier "مش فاكر" (no supplier) and are always paid "من برا الدرج". Today's purchases still need a real supplier.
+3. Products with 0 pieces on the shelf (like iO9) need no entry; their price history starts with the first real purchase.
+4. Purchase screen: a visible "منتج جديد" button beside the search; when a search finds nothing: "مش لاقيينه. منتج جديد؟ ضيفه" with the typed name filled in.
+5. The purchase being entered is kept on the device (lines, supplier, payment, date) across navigating away, Back, reload and phone lock; cleared only on save or "امسح". Same for the new-product and price-change forms.
+6. Price history must be reachable from the product page itself: a visible "تاريخ الأسعار" button by "تعديل" (owner), plus a link on each products-list row (owner).
+
 ## Block 03 decisions (owner, 2026-12-23) — all as suggested
 1. Opening stock: owner only, once per product; the screen lists products without an opening yet. Correcting a wrong opening: owner may redo it while that product has no purchase or sale yet (written as a correction, old entry kept).
 2. Opening with 0 pieces (iO9): saves last cost + supplier (cost history row, avg cost = that cost), no stock movement.
