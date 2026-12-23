@@ -1,5 +1,5 @@
 // Tables added so far, block by block (full target schema: BUILD_PLAN.md §2).
-import { boolean, check, index, integer, pgEnum, pgTable, serial, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, pgEnum, pgTable, serial, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const userRole = pgEnum('user_role', ['owner', 'employee']);
@@ -101,8 +101,12 @@ export const purchases = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(), // made by the app per purchase screen: the same id twice = saved once
     number: serial().notNull().unique(), // P-0001 (numbers may skip)
-    supplierId: uuid().notNull().references(() => suppliers.id),
-    paidFrom: paidFrom().notNull(), // drawer money counts in the daily close (block 04)
+    // null = "مش فاكر": allowed only on a past-dated purchase (stock already on the shelf, owner review 2026-12-23).
+    supplierId: uuid().references(() => suppliers.id),
+    // The day we bought it (Cairo): today, or a past day; never in the future. Reports count a purchase in
+    // the month of this date; the average cost still follows the order purchases are entered (created_at).
+    purchasedOn: date().notNull(),
+    paidFrom: paidFrom().notNull(), // drawer money counts in the daily close (block 04); past-dated = outside
     total: integer().notNull(),
     note: text(),
     createdBy: uuid().notNull().references(() => users.id),
@@ -145,7 +149,7 @@ export const stockMovements = pgTable(
     type: movementType().notNull(),
     qtyDelta: integer().notNull(),
     unitCost: integer().notNull(), // cost of these pieces
-    sourceId: uuid(), // purchase_line id (purchase), price_history id (opening / opening correction), later sale_line …
+    sourceId: uuid(), // purchase_line id (purchase and its cancel), later sale_line …; price_history id on old opening rows
     createdBy: uuid().notNull().references(() => users.id),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

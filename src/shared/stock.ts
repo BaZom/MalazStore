@@ -12,7 +12,7 @@ export function stockLevel(onHand: number): StockLevel {
 
 export const STOCK_LEVEL_LABELS: Record<StockLevel, string> = { ok: 'متوفر', low: 'قليل', out: 'خلصان' };
 
-/** Largest quantity on one purchase or opening line (keeps money sums far inside integer range). */
+/** Largest quantity on one purchase line (keeps money sums far inside integer range). */
 export const MAX_QTY = 100_000;
 
 /**

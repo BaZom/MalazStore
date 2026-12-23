@@ -61,22 +61,12 @@ export function supplierRoutes(db: Db) {
       .where(ids ? inArray(suppliers.id, ids) : undefined)
       .orderBy(desc(suppliers.active), asc(suppliers.name));
     const bought = await db
-      .select({ supplierId: purchases.supplierId, n: count(), last: max(purchases.createdAt) })
+      .select({ supplierId: purchases.supplierId, n: count(), last: max(purchases.purchasedOn) })
       .from(purchases)
       .where(isNull(purchases.cancelledAt))
       .groupBy(purchases.supplierId);
-    const opening = await db
-      .selectDistinct({ supplierId: priceHistory.supplierId })
-      .from(priceHistory)
-      .where(and(eq(priceHistory.kind, 'cost'), eq(priceHistory.source, 'opening')));
     const stats = new Map(bought.map((b) => [b.supplierId, b]));
-    const inOpening = new Set(opening.map((o) => o.supplierId));
-    return rows.map((r) => ({
-      ...r,
-      purchaseCount: stats.get(r.id)?.n ?? 0,
-      lastPurchaseAt: stats.get(r.id)?.last?.toISOString() ?? null,
-      inOpening: inOpening.has(r.id),
-    }));
+    return rows.map((r) => ({ ...r, purchaseCount: stats.get(r.id)?.n ?? 0, lastPurchaseOn: stats.get(r.id)?.last ?? null }));
   }
 
   // Owner: every supplier with details. Anyone who may purchase: the active ones to pick from.
@@ -160,15 +150,16 @@ export function supplierRoutes(db: Db) {
         and(
           eq(purchases.supplierId, id),
           isNull(purchases.cancelledAt),
-          sql`date_trunc('month', ${purchases.createdAt} at time zone 'Africa/Cairo') = date_trunc('month', now() at time zone 'Africa/Cairo')`,
+          // The month of the purchase's date, not of when it was entered (owner review 2026-12-23).
+          sql`date_trunc('month', ${purchases.purchasedOn}) = date_trunc('month', (now() at time zone 'Africa/Cairo')::date)`,
         ),
       );
 
     const list = await db
-      .select({ id: purchases.id, number: purchases.number, at: purchases.createdAt, total: purchases.total, paidFrom: purchases.paidFrom, cancelledAt: purchases.cancelledAt })
+      .select({ id: purchases.id, number: purchases.number, purchasedOn: purchases.purchasedOn, total: purchases.total, paidFrom: purchases.paidFrom, cancelledAt: purchases.cancelledAt })
       .from(purchases)
       .where(eq(purchases.supplierId, id))
-      .orderBy(desc(purchases.createdAt), desc(purchases.number));
+      .orderBy(desc(purchases.purchasedOn), desc(purchases.number));
     const lines = list.length
       ? await db
           .select({ purchaseId: purchaseLines.purchaseId, name: products.name, qty: purchaseLines.qty })
@@ -179,11 +170,11 @@ export function supplierRoutes(db: Db) {
       : [];
     const purchaseList: SupplierDetail['purchases'] = list.map((p) => {
       const own = lines.filter((l) => l.purchaseId === p.id).map(({ name, qty }) => ({ name, qty }));
-      return { id: p.id, number: p.number, at: p.at.toISOString(), total: p.total, paidFrom: p.paidFrom, pieces: own.reduce((n, l) => n + l.qty, 0), lines: own, cancelled: p.cancelledAt !== null };
+      return { id: p.id, number: p.number, purchasedOn: p.purchasedOn, total: p.total, paidFrom: p.paidFrom, pieces: own.reduce((n, l) => n + l.qty, 0), lines: own, cancelled: p.cancelledAt !== null };
     });
     const last = list.find((p) => p.cancelledAt === null);
 
-    // Products we have a cost for from this supplier (opening or a purchase that wasn't cancelled).
+    // Products we have a cost for from this supplier (a purchase that wasn't cancelled, or an old opening row).
     const fromPurchases = await db
       .selectDistinct({ productId: purchaseLines.productId })
       .from(purchaseLines)
@@ -214,19 +205,19 @@ export function supplierRoutes(db: Db) {
         name: p.name,
         altName: p.altName,
         price: latest.price,
-        at: latest.at.toISOString(),
+        at: latest.on,
         source: latest.source,
         purchaseId: latest.purchaseId,
         purchaseNumber: latest.purchaseNumber,
-        sameSince: since.at.toISOString(),
-        other: cheapest ? { supplierName: cheapest.supplierName!, price: cheapest.price, at: cheapest.at.toISOString(), source: cheapest.source } : null,
+        sameSince: since.on,
+        other: cheapest ? { supplierName: cheapest.supplierName!, price: cheapest.price, at: cheapest.on, source: cheapest.source } : null,
       });
     }
 
     const detail: SupplierDetail = {
       supplier,
       monthTotal: month?.total ?? 0,
-      lastPurchase: last ? { id: last.id, number: last.number, at: last.at.toISOString() } : null,
+      lastPurchase: last ? { id: last.id, number: last.number, purchasedOn: last.purchasedOn } : null,
       products: productList,
       purchases: purchaseList,
     };

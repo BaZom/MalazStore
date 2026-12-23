@@ -24,12 +24,12 @@ export type PriceChange = {
   minPrice: number | null;
   supplierId: string | null;
   supplierName: string | null;
-  source: 'opening' | 'purchase' | 'manual';
+  source: 'opening' | 'purchase' | 'manual'; // 'opening': old opening-stock rows (screen removed) and seed selling prices
   reason: string | null;
   createdByName: string;
   createdAt: string; // ISO time
-  /** Cost rows from a purchase: which one, how many pieces, and whether it was cancelled later. */
-  purchase: { id: string; number: number; qty: number; cancelled: boolean } | null;
+  /** Cost rows from a purchase: which one, its date (YYYY-MM-DD), how many pieces, and whether it was cancelled later. */
+  purchase: { id: string; number: number; purchasedOn: string; qty: number; cancelled: boolean } | null;
 };
 
 /** Reasons offered in the owner's "change selling price" form (mockups/product-history.html). */

@@ -5,6 +5,18 @@ export type PaidFrom = 'drawer' | 'outside';
 
 export const PAID_FROM_LABELS: Record<PaidFrom, string> = { outside: 'من برا الدرج', drawer: 'من الدرج' };
 
+/** Today in Cairo as YYYY-MM-DD (a purchase's default date). */
+export function cairoToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** A real calendar day written YYYY-MM-DD. */
+export function isDayText(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
 export const SUPPLIER_NAME_MAX = 120;
 export const SUPPLIER_AREA_MAX = 60;
 export const SUPPLIER_PHONE_MAX = 30;
@@ -19,18 +31,17 @@ export type Supplier = SupplierOption & {
   notes: string | null;
   active: boolean;
   purchaseCount: number; // cancelled purchases not counted
-  lastPurchaseAt: string | null;
-  inOpening: boolean; // named in the opening stock (from the notebook)
+  lastPurchaseOn: string | null; // YYYY-MM-DD, the latest purchase date
 };
 
 /** Where a product's cost came from, one per supplier (latest), newest first. costs. */
 export type SupplierPrice = {
-  supplierId: string | null; // null: "مش فاكر" in the opening stock
+  supplierId: string | null; // null: "مش فاكر" (a past-dated purchase, or an old opening-stock row)
   supplierName: string | null;
   area: string | null;
   price: number;
-  at: string;
-  source: 'opening' | 'purchase';
+  at: string; // the purchase date (YYYY-MM-DD), or when an old opening row was saved (ISO)
+  source: 'opening' | 'purchase'; // 'opening': rows from the opening-stock screen that was removed (owner review)
   purchaseId: string | null;
   purchaseNumber: number | null;
 };
@@ -41,7 +52,7 @@ export type ProductMovement = {
   id: string;
   kind: MovementKind;
   qty: number; // signed
-  at: string;
+  at: string; // a purchase's date (YYYY-MM-DD); otherwise when it was saved (ISO)
   purchaseId: string | null;
   purchaseNumber: number | null;
   byName: string;
@@ -67,8 +78,9 @@ export type PurchaseLineView = {
 export type PurchaseView = {
   id: string;
   number: number;
-  supplierId: string;
-  supplierName: string;
+  supplierId: string | null; // null: "مش فاكر"
+  supplierName: string | null;
+  purchasedOn: string; // YYYY-MM-DD
   paidFrom: PaidFrom;
   total: number;
   createdAt: string;
@@ -80,25 +92,11 @@ export type PurchaseView = {
   cancellable?: boolean;
 };
 
-/** A product on the owner's opening-stock screen. */
-export type OpeningRow = {
-  productId: string;
-  name: string;
-  altName: string | null;
-  barcodes: string[];
-  /** null: no opening yet (the screen lists these to fill in). */
-  opening: { at: string; qty: number; unitCost: number; supplierId: string | null; supplierName: string | null } | null;
-  /** Correction allowed: the product has no purchase or sale yet (owner decision 1). */
-  canRedo: boolean;
-  /** A product that was bought or sold before it got an opening can't get one any more. */
-  hasMovements: boolean;
-};
-
 /** Owner's supplier page: what we bought from them. */
 export type SupplierDetail = {
   supplier: Supplier;
-  monthTotal: number; // this Cairo month, cancelled purchases not counted
-  lastPurchase: { id: string; number: number; at: string } | null;
+  monthTotal: number; // purchases dated in this Cairo month, cancelled ones not counted
+  lastPurchase: { id: string; number: number; purchasedOn: string } | null;
   products: {
     productId: string;
     name: string;
@@ -111,14 +109,12 @@ export type SupplierDetail = {
     sameSince: string; // this supplier's price has been the same since
     other: { supplierName: string; price: number; at: string; source: 'opening' | 'purchase' } | null; // cheapest other supplier
   }[];
-  purchases: { id: string; number: number; at: string; total: number; paidFrom: PaidFrom; pieces: number; lines: { name: string; qty: number }[]; cancelled: boolean }[];
+  purchases: { id: string; number: number; purchasedOn: string; total: number; paidFrom: PaidFrom; pieces: number; lines: { name: string; qty: number }[]; cancelled: boolean }[];
 };
 
 /** Owner home (decision 14). */
 export type HomeSummary = {
   stock: { pieces: number; value: number; products: number };
-  operations: (
-    | { kind: 'purchase'; id: string; number: number; at: string; byName: string; supplierName: string; names: string[]; pieces: number; total: number; cancelled: boolean }
-    | { kind: 'opening'; at: string; byName: string; products: number; pieces: number; value: number; correction: boolean }
-  )[];
+  // Purchases, latest entered first (sales join in block 04).
+  operations: { kind: 'purchase'; id: string; number: number; purchasedOn: string; byName: string; supplierName: string | null; names: string[]; pieces: number; total: number; cancelled: boolean }[];
 };

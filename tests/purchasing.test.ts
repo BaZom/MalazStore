@@ -1,7 +1,11 @@
-// Block 03 "done when" (December story, BUILD_PLAN.md §4): opening 1 Dec = 37 pieces, 5,300 at cost;
-// P-0001 3 Dec = 5,950, stock iO9 5 / Ugreen 45, iO9 avg cost 950, price_history iO9 850 → 950 and none
-// for Ugreen; weighted average (negative stock counts as 0); a purchase sent twice saves once; cancel puts
-// everything back exactly; employees never get costs; opening and supplier management are the owner's.
+// Block 03 "done when" (December story, BUILD_PLAN.md §4, after the owner's review): past-dated purchases
+// for what's on the shelf (30 Nov) = 37 pieces, 5,300 at cost, not December spending; P-0003 3 Dec = 5,950,
+// stock iO9 5 / Ugreen 45, iO9 avg cost 950, iO9's first cost row 950, none for Ugreen; date rules (never
+// future, "مش فاكر" and paid from outside only for past dates); weighted average (negative stock counts as
+// 0); a purchase sent twice saves once; cancel puts everything back exactly; employees never get costs.
+//
+// Dates are relative to the day the tests run: "30 Nov" = the last day of last month, "3 Dec" = today, so
+// the month totals check the same thing whenever the suite runs.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
@@ -9,7 +13,7 @@ import { seed } from '../src/server/db/seed.ts';
 import { priceHistory, products, purchases, stockMovements, suppliers, users } from '../src/server/db/schema.ts';
 import { createApp } from '../src/server/app.ts';
 import { weightedAverage } from '../src/shared/stock.ts';
-import type { HomeSummary, PurchaseView, SupplierDetail } from '../src/shared/purchasing.ts';
+import { cairoToday, type HomeSummary, type PurchaseView, type SupplierDetail } from '../src/shared/purchasing.ts';
 import type { Product } from '../src/shared/products.ts';
 import { clearTables, connectTestDb } from './test-db.ts';
 
@@ -51,9 +55,20 @@ async function product(name: string) {
 const costRows = (productId: string) =>
   db.select().from(priceHistory).where(and(eq(priceHistory.productId, productId), eq(priceHistory.kind, 'cost'))).orderBy(priceHistory.createdAt);
 
-function buy(cookie: string, supplierId: string, lines: { productId: string; qty: number; unitCost: number }[], purchaseId = randomUUID()) {
-  return call(cookie, '/api/purchases', 'POST', { id: purchaseId, supplierId, paidFrom: 'outside', lines });
+type Lines = { productId: string; qty: number; unitCost: number }[];
+
+function buy(cookie: string, supplierId: string | null, lines: Lines, purchaseId = randomUUID(), extra: Record<string, unknown> = {}) {
+  return call(cookie, '/api/purchases', 'POST', { id: purchaseId, supplierId, paidFrom: 'outside', lines, ...extra });
 }
+
+const TODAY = cairoToday();
+const shiftDays = (day: string, n: number) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+/** The last day of last month: 30 Nov when the suite runs in December. */
+const LAST_MONTH_END = shiftDays(`${TODAY.slice(0, 8)}01`, -1);
 
 beforeAll(async () => {
   await clearTables(db);
@@ -68,88 +83,65 @@ afterAll(async () => {
   await db.$client.end();
 });
 
-describe('opening stock, 1 Dec', () => {
-  it('iO9 0 (last 850, مخزن الهدى), Ugreen 35 × 120 (النيل), Braun 2 × 550 (مخزن الهدى) → 37 pieces, 5,300 at cost', async () => {
-    const res = await call(owner, '/api/opening-stock', 'POST', {
-      rows: [
-        { productId: id['Oral-B iO9'], qty: 0, unitCost: EGP(850), supplierId: id['مخزن الهدى'] },
-        { productId: id['Ugreen Tracker'], qty: 35, unitCost: EGP(120), supplierId: id['النيل للإلكترونيات'] },
-        { productId: id['Braun Thermoscan 7'], qty: 2, unitCost: EGP(550), supplierId: id['مخزن الهدى'] },
-      ],
-    });
-    expect(res.status).toBe(200);
+describe('stock already on the shelf: past-dated purchases (30 Nov)', () => {
+  it('Ugreen 35 × 120 (النيل), Braun 2 × 550 (مخزن الهدى); iO9 0 pieces → no entry → 37 pieces, 5,300 at cost, not this month', async () => {
+    const ugreen = await buy(owner, id['النيل للإلكترونيات']!, [{ productId: id['Ugreen Tracker']!, qty: 35, unitCost: EGP(120) }], randomUUID(), { purchasedOn: LAST_MONTH_END });
+    const braun = await buy(owner, id['مخزن الهدى']!, [{ productId: id['Braun Thermoscan 7']!, qty: 2, unitCost: EGP(550) }], randomUUID(), { purchasedOn: LAST_MONTH_END });
+    expect([ugreen.status, braun.status]).toEqual([201, 201]);
+    const p1 = (await json<{ purchase: PurchaseView }>(ugreen)).purchase;
+    expect(p1).toMatchObject({ number: 1, purchasedOn: LAST_MONTH_END, total: EGP(4_200), paidFrom: 'outside' });
 
     const home = await json<HomeSummary>(await call(owner, '/api/home'));
     expect(home.stock).toEqual({ pieces: 37, value: EGP(5_300), products: 3 });
-    expect(home.operations).toEqual([expect.objectContaining({ kind: 'opening', products: 3, pieces: 37, value: EGP(5_300), correction: false })]);
 
+    // iO9 had nothing on the shelf: no movement, no cost yet.
     const io9 = await product('Oral-B iO9');
-    expect(io9).toMatchObject({ onHand: 0, avgCost: EGP(850), lastCost: EGP(850), lastSupplierId: id['مخزن الهدى'] });
-    expect(await db.select().from(stockMovements).where(eq(stockMovements.productId, io9.id))).toEqual([]); // 0 pieces: no movement
-    expect(await costRows(io9.id)).toEqual([expect.objectContaining({ price: EGP(850), source: 'opening', supplierId: id['مخزن الهدى'] })]);
+    expect(io9).toMatchObject({ onHand: 0, avgCost: 0, lastCost: null, lastSupplierId: null });
+    expect(await costRows(io9.id)).toEqual([]);
+    expect(await product('Ugreen Tracker')).toMatchObject({ onHand: 35, avgCost: EGP(120), lastCost: EGP(120), lastSupplierId: id['النيل للإلكترونيات'] });
 
-    const moves = await db.select().from(stockMovements).where(eq(stockMovements.type, 'opening'));
-    expect(moves.map((m) => m.qtyDelta).sort()).toEqual([2, 35]);
-  });
-
-  it('refuses a second opening for the same product unless it is a correction, and corrects with new rows', async () => {
-    const braun = id['Braun Thermoscan 7']!;
-    const again = await call(owner, '/api/opening-stock', 'POST', { rows: [{ productId: braun, qty: 3, unitCost: EGP(550), supplierId: id['مخزن الهدى'] }] });
-    expect(again.status).toBe(409);
-    expect((await json<{ error: string }>(again)).error).toBe('opening_exists');
-
-    // Correction 2 → 3 pieces, then back to 2: adjustment movements, old rows kept.
-    for (const qty of [3, 2]) {
-      const fix = await call(owner, '/api/opening-stock', 'POST', { rows: [{ productId: braun, qty, unitCost: EGP(550), supplierId: id['مخزن الهدى'], redo: true }] });
-      expect(fix.status).toBe(200);
-    }
-    const moves = await db.select().from(stockMovements).where(eq(stockMovements.productId, braun)).orderBy(stockMovements.createdAt);
-    expect(moves.map((m) => [m.type, m.qtyDelta])).toEqual([['opening', 2], ['adjustment', 1], ['adjustment', -1]]);
-    expect(await product('Braun Thermoscan 7')).toMatchObject({ onHand: 2, avgCost: EGP(550) });
-    expect(await costRows(braun)).toHaveLength(3);
-
-    // Employees can't enter or see the opening stock.
-    expect((await call(mohamed, '/api/opening-stock')).status).toBe(403);
-    expect((await call(mohamed, '/api/opening-stock', 'POST', { rows: [] })).status).toBe(403);
+    // Counted in the month of its date (last month), not when it was entered (today).
+    const nile = await json<SupplierDetail>(await call(owner, `/api/suppliers/${id['النيل للإلكترونيات']}`));
+    expect(nile.supplier).toMatchObject({ purchaseCount: 1, lastPurchaseOn: LAST_MONTH_END });
+    expect(nile.monthTotal).toBe(0);
+    expect(nile.lastPurchase).toMatchObject({ number: 1, purchasedOn: LAST_MONTH_END });
   });
 });
 
-describe('purchase P-0001, 3 Dec', () => {
-  it('from النيل: iO9 5 × 950, Ugreen 10 × 120 → 5,950; stock 5 / 45; iO9 avg 950; history 850 → 950, none for Ugreen', async () => {
+describe('purchase P-0003, 3 Dec (today)', () => {
+  it('from النيل: iO9 5 × 950, Ugreen 10 × 120 → 5,950; stock 5 / 45; iO9 avg 950; iO9 first cost row 950, none for Ugreen', async () => {
     const res = await buy(owner, id['النيل للإلكترونيات']!, [
       { productId: id['Oral-B iO9']!, qty: 5, unitCost: EGP(950) },
       { productId: id['Ugreen Tracker']!, qty: 10, unitCost: EGP(120) },
     ]);
     expect(res.status).toBe(201);
     const { purchase } = await json<{ purchase: PurchaseView }>(res);
-    expect(purchase).toMatchObject({ number: 1, total: EGP(5_950), supplierName: 'النيل للإلكترونيات', paidFrom: 'outside', cancelledAt: null, cancellable: true });
+    expect(purchase).toMatchObject({ number: 3, purchasedOn: TODAY, total: EGP(5_950), supplierName: 'النيل للإلكترونيات', paidFrom: 'outside', cancelledAt: null, cancellable: true });
     expect(purchase.lines.map((l) => [l.productName, l.qty, l.unitCost, l.onHandAfter])).toEqual([
       ['Oral-B iO9', 5, EGP(950), 5],
       ['Ugreen Tracker', 10, EGP(120), 45],
     ]);
-    expect(purchase.lines[0]).toMatchObject({ costChanged: true, lastCostBefore: EGP(850), lastSupplierNameBefore: 'مخزن الهدى', avgCostAfter: EGP(950) });
+    expect(purchase.lines[0]).toMatchObject({ costChanged: true, lastCostBefore: null, avgCostAfter: EGP(950) });
+    expect(purchase.lines[1]).toMatchObject({ costChanged: false, lastCostBefore: EGP(120) });
 
     expect(await product('Oral-B iO9')).toMatchObject({ onHand: 5, avgCost: EGP(950), lastCost: EGP(950), lastSupplierId: id['النيل للإلكترونيات'] });
     expect(await product('Ugreen Tracker')).toMatchObject({ onHand: 45, avgCost: EGP(120), lastCost: EGP(120), lastSupplierId: id['النيل للإلكترونيات'] });
 
-    const io9History = await costRows(id['Oral-B iO9']!);
-    expect(io9History.map((h) => [h.price, h.source, h.supplierId])).toEqual([
-      [EGP(850), 'opening', id['مخزن الهدى']],
-      [EGP(950), 'purchase', id['النيل للإلكترونيات']],
-    ]);
-    expect(await costRows(id['Ugreen Tracker']!)).toHaveLength(1); // same 120: no new row
+    expect((await costRows(id['Oral-B iO9']!)).map((h) => [h.price, h.source, h.supplierId])).toEqual([[EGP(950), 'purchase', id['النيل للإلكترونيات']]]);
+    expect(await costRows(id['Ugreen Tracker']!)).toHaveLength(1); // the 30 Nov 120; same 120 now: no new row
 
     const home = await json<HomeSummary>(await call(owner, '/api/home'));
     expect(home.stock).toMatchObject({ pieces: 52, value: EGP(5_300 + 5_950) });
+    expect(home.operations.map((o) => [o.number, o.purchasedOn])).toEqual([[3, TODAY], [2, LAST_MONTH_END], [1, LAST_MONTH_END]]);
 
-    // Supplier page: one purchase, this month's total, prices compared with مخزن الهدى.
+    // Supplier page: this month = P-0003 only (the 30 Nov purchase is last month's).
     const nile = await json<SupplierDetail>(await call(owner, `/api/suppliers/${id['النيل للإلكترونيات']}`));
-    expect(nile.supplier.purchaseCount).toBe(1);
+    expect(nile.supplier.purchaseCount).toBe(2);
     expect(nile.monthTotal).toBe(EGP(5_950));
-    expect(nile.lastPurchase).toMatchObject({ number: 1 });
-    const io9Row = nile.products.find((p) => p.name === 'Oral-B iO9')!;
-    expect(io9Row).toMatchObject({ price: EGP(950), purchaseNumber: 1, other: { supplierName: 'مخزن الهدى', price: EGP(850), source: 'opening' } });
-    expect(nile.products.find((p) => p.name === 'Ugreen Tracker')).toMatchObject({ price: EGP(120), other: null });
+    expect(nile.lastPurchase).toMatchObject({ number: 3, purchasedOn: TODAY });
+    expect(nile.purchases.map((p) => p.number)).toEqual([3, 1]);
+    expect(nile.products.find((p) => p.name === 'Oral-B iO9')).toMatchObject({ price: EGP(950), purchaseNumber: 3, at: TODAY, other: null });
+    expect(nile.products.find((p) => p.name === 'Ugreen Tracker')).toMatchObject({ price: EGP(120), sameSince: LAST_MONTH_END, other: null });
   });
 
   it('weighted average with stock on hand: Ugreen 45 × 120 + 5 × 130 → 121; negative stock counts as 0', async () => {
@@ -169,11 +161,6 @@ describe('purchase P-0001, 3 Dec', () => {
     expect(weightedAverage(45, 12_000, 5, 13_000)).toBe(12_100);
     expect(weightedAverage(2, 100, 1, 101)).toBe(100); // 100.33 → 100
     expect(weightedAverage(1, 100, 1, 101)).toBe(101); // 100.5 → 101 (Math.round)
-
-    // Once the product moved, its opening can't be corrected any more.
-    const redo = await call(owner, '/api/opening-stock', 'POST', { rows: [{ productId: braun.id, qty: 5, unitCost: EGP(550), supplierId: null, redo: true }] });
-    expect(redo.status).toBe(409);
-    expect((await json<{ error: string }>(redo)).error).toBe('redo_closed');
   });
 
   it('refuses a missing supplier, an empty purchase, a bad quantity and the same product twice', async () => {
@@ -191,6 +178,47 @@ describe('purchase P-0001, 3 Dec', () => {
     ]);
     expect(twice.status).toBe(400);
     expect(await db.select().from(purchases)).toHaveLength(before.length);
+  });
+});
+
+describe('purchase date rules', () => {
+  const line = () => [{ productId: id['Braun Thermoscan 7']!, qty: 1, unitCost: EGP(600) }];
+  const errorOf = async (res: Response) => [res.status, (await json<{ error: string }>(res)).error];
+
+  it('refuses a future or invalid date, and "مش فاكر" for today; nothing is saved', async () => {
+    const before = await db.select().from(purchases);
+    expect(await errorOf(await buy(owner, id['النيل للإلكترونيات']!, line(), randomUUID(), { purchasedOn: shiftDays(TODAY, 1) }))).toEqual([400, 'future_date']);
+    expect(await errorOf(await buy(owner, id['النيل للإلكترونيات']!, line(), randomUUID(), { purchasedOn: '2026-02-30' }))).toEqual([400, 'invalid_date']);
+    expect(await errorOf(await buy(owner, null, line()))).toEqual([400, 'missing_supplier']);
+    expect(await errorOf(await buy(owner, null, line(), randomUUID(), { purchasedOn: TODAY }))).toEqual([400, 'missing_supplier']);
+    expect(await db.select().from(purchases)).toHaveLength(before.length);
+  });
+
+  it('a past-dated purchase is always paid from outside the drawer, whatever was sent', async () => {
+    const res = await buy(mohamed, id['النيل للإلكترونيات']!, line(), randomUUID(), { purchasedOn: LAST_MONTH_END, paidFrom: 'drawer' });
+    expect(res.status).toBe(201);
+    const { purchase } = await json<{ purchase: PurchaseView }>(res);
+    const [row] = await db.select().from(purchases).where(eq(purchases.id, purchase.id));
+    expect(row).toMatchObject({ paidFrom: 'outside', purchasedOn: LAST_MONTH_END });
+    // Today's purchase keeps the choice.
+    const today = await json<{ purchase: PurchaseView }>(await buy(mohamed, id['النيل للإلكترونيات']!, line(), randomUUID(), { paidFrom: 'drawer' }));
+    expect(today.purchase).toMatchObject({ paidFrom: 'drawer', purchasedOn: TODAY });
+  });
+
+  it('accepts "مش فاكر" (no supplier) on a past date; its cancel restores stock and costs exactly', async () => {
+    const braunBefore = await product('Braun Thermoscan 7');
+    const res = await buy(owner, null, [{ productId: braunBefore.id, qty: 2, unitCost: EGP(500) }], randomUUID(), { purchasedOn: '2026-11-15' });
+    expect(res.status).toBe(201);
+    const { purchase } = await json<{ purchase: PurchaseView }>(res);
+    expect(purchase).toMatchObject({ supplierId: null, supplierName: null, purchasedOn: '2026-11-15', paidFrom: 'outside' });
+    // Entry order: it is the latest purchase, so it moves the average and the last cost like any other.
+    expect(await product('Braun Thermoscan 7')).toMatchObject({ onHand: braunBefore.onHand + 2, lastCost: EGP(500), lastSupplierId: null });
+    const rows = await costRows(braunBefore.id);
+    expect(rows[rows.length - 1]).toMatchObject({ price: EGP(500), supplierId: null, source: 'purchase' });
+
+    expect((await call(owner, `/api/purchases/${purchase.id}/cancel`, 'POST')).status).toBe(200);
+    const pick = (p: typeof braunBefore) => ({ onHand: p.onHand, avgCost: p.avgCost, lastCost: p.lastCost, lastSupplierId: p.lastSupplierId });
+    expect(pick(await product('Braun Thermoscan 7'))).toEqual(pick(braunBefore));
   });
 });
 
@@ -251,7 +279,7 @@ describe('cancel a purchase (owner)', () => {
     // Cancelled purchases don't count for the supplier; cancelling twice is refused.
     const huda = await json<SupplierDetail>(await call(owner, `/api/suppliers/${id['مخزن الهدى']}`));
     expect(huda.purchases.find((p) => p.id === purchase.id)).toMatchObject({ cancelled: true });
-    expect(huda.monthTotal).toBe(EGP(5 * 130)); // only the Ugreen 5 × 130 purchase
+    expect(huda.monthTotal).toBe(EGP(5 * 130)); // only today's Ugreen 5 × 130 (the 30 Nov Braun is last month's)
     expect((await call(owner, `/api/purchases/${purchase.id}/cancel`, 'POST')).status).toBe(409);
   });
 

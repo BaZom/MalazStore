@@ -1,4 +1,7 @@
-// Block 03: purchases. One supplier per purchase, several lines, the real unit cost. In one transaction:
+// Block 03: purchases. One supplier per purchase, several lines, the real unit cost, and the day it was
+// bought: today, or a past day for stock already on the shelf (owner review 2026-12-23: past-dated purchases
+// replace the opening stock; they may have no supplier ("مش فاكر") and are always paid from outside the
+// drawer). Average cost and cost history follow the order purchases are entered. In one transaction:
 // the purchase, its lines, a stock movement per line, a cost price_history row when the cost differs from
 // the product's last cost, and the products cache (on_hand, weighted average, last cost, last supplier).
 // A saved purchase is never edited; the owner may cancel it while none of its products moved since.
@@ -13,7 +16,7 @@ import { isPiasters, isUuid, isWhole, readBody, type Tx } from './body.ts';
 import type { Me } from '../shared/permissions.ts';
 import { MAX_PIASTERS } from '../shared/products.ts';
 import { MAX_QTY, purchaseNumber, weightedAverage } from '../shared/stock.ts';
-import type { PaidFrom, PurchaseLineView, PurchaseView } from '../shared/purchasing.ts';
+import { cairoToday, isDayText, type PaidFrom, type PurchaseLineView, type PurchaseView } from '../shared/purchasing.ts';
 
 const MAX_LINES = 200;
 
@@ -34,6 +37,7 @@ async function loadPurchase(db: Db | Tx, id: string): Promise<(PurchaseView & { 
       number: purchases.number,
       supplierId: purchases.supplierId,
       supplierName: suppliers.name,
+      purchasedOn: purchases.purchasedOn,
       paidFrom: purchases.paidFrom,
       total: purchases.total,
       createdAt: purchases.createdAt,
@@ -43,7 +47,7 @@ async function loadPurchase(db: Db | Tx, id: string): Promise<(PurchaseView & { 
       cancelledByName: cancellers.displayName,
     })
     .from(purchases)
-    .innerJoin(suppliers, eq(suppliers.id, purchases.supplierId))
+    .leftJoin(suppliers, eq(suppliers.id, purchases.supplierId))
     .innerJoin(creators, eq(creators.id, purchases.createdBy))
     .leftJoin(cancellers, eq(cancellers.id, purchases.cancelledBy))
     .where(eq(purchases.id, id));
@@ -148,12 +152,24 @@ export function purchaseRoutes(db: Db) {
       return c.json({ purchase: await viewFor(user, saved), repeated: true });
     }
 
-    if (!isUuid(body.supplierId)) return fail(c, 400, 'missing_supplier', 'اختار اشترينا من مين.');
-    const [supplier] = await db.select().from(suppliers).where(eq(suppliers.id, body.supplierId));
-    if (!supplier) return fail(c, 400, 'missing_supplier', 'اختار اشترينا من مين.');
-    if (!supplier.active) return fail(c, 400, 'supplier_inactive', `المورّد "${supplier.name}" متوقف. اختار مورّد تاني أو شغّله من صفحة المورّدين.`);
-    if (body.paidFrom !== 'drawer' && body.paidFrom !== 'outside') return fail(c, 400, 'missing_paid_from', 'اختار الفلوس اتدفعت منين.');
-    const paidFrom: PaidFrom = body.paidFrom;
+    // The day: missing = today (Cairo); any past day; never the future.
+    const today = cairoToday();
+    if (body.purchasedOn !== undefined && body.purchasedOn !== null && !isDayText(body.purchasedOn)) return fail(c, 400, 'invalid_date', 'التاريخ مش مظبوط. اختار اليوم من التقويم.');
+    const purchasedOn = (body.purchasedOn as string | null | undefined) ?? today;
+    if (purchasedOn > today) return fail(c, 400, 'future_date', 'التاريخ ده لسه مجاش. اختار النهارده أو يوم فات.');
+    const pastDated = purchasedOn < today;
+
+    // Supplier: required for today's purchases; a past-dated one may say "مش فاكر" (null).
+    let supplierId: string | null = null;
+    if (!(body.supplierId === null && pastDated)) {
+      const [supplier] = isUuid(body.supplierId) ? await db.select().from(suppliers).where(eq(suppliers.id, body.supplierId)) : [];
+      if (!supplier) return fail(c, 400, 'missing_supplier', pastDated ? 'اختار اشترينا من مين، أو "مش فاكر".' : 'اختار اشترينا من مين.');
+      if (!supplier.active) return fail(c, 400, 'supplier_inactive', `المورّد "${supplier.name}" متوقف. اختار مورّد تاني أو شغّله من صفحة المورّدين.`);
+      supplierId = supplier.id;
+    }
+    // A past-dated purchase was never paid from today's drawer: always "من برا الدرج", whatever was sent.
+    if (!pastDated && body.paidFrom !== 'drawer' && body.paidFrom !== 'outside') return fail(c, 400, 'missing_paid_from', 'اختار الفلوس اتدفعت منين.');
+    const paidFrom: PaidFrom = pastDated ? 'outside' : (body.paidFrom as PaidFrom);
     const lines = readLines(body.lines);
     if (typeof lines === 'string') return fail(c, 400, 'invalid_lines', lines);
     const total = lines.reduce((sum, l) => sum + l.qty * l.unitCost, 0);
@@ -162,7 +178,7 @@ export function purchaseRoutes(db: Db) {
     if (found.length !== lines.length) return fail(c, 400, 'unknown_product', 'فيه منتج مش موجود. حدّث الصفحة وجرّب تاني.');
 
     const created = await db.transaction(async (tx) => {
-      const [inserted] = await tx.insert(purchases).values({ id, supplierId: supplier.id, paidFrom, total, createdBy: user.id }).onConflictDoNothing().returning({ id: purchases.id });
+      const [inserted] = await tx.insert(purchases).values({ id, supplierId, purchasedOn, paidFrom, total, createdBy: user.id }).onConflictDoNothing().returning({ id: purchases.id });
       if (!inserted) return false; // saved a moment ago by the same screen
       // Lock the products (in a fixed order) so two purchases of the same product never mix up the average.
       const locked = await tx.select().from(products).where(inArray(products.id, lines.map((l) => l.productId))).orderBy(asc(products.id)).for('update');
@@ -185,7 +201,7 @@ export function purchaseRoutes(db: Db) {
           .returning({ id: purchaseLines.id });
         await tx.insert(stockMovements).values({ productId: p.id, type: 'purchase', qtyDelta: line.qty, unitCost: line.unitCost, sourceId: pl!.id, createdBy: user.id });
         if (costChanged) {
-          await tx.insert(priceHistory).values({ productId: p.id, kind: 'cost', price: line.unitCost, supplierId: supplier.id, source: 'purchase', sourceId: pl!.id, createdBy: user.id });
+          await tx.insert(priceHistory).values({ productId: p.id, kind: 'cost', price: line.unitCost, supplierId, source: 'purchase', sourceId: pl!.id, createdBy: user.id });
         }
         await tx
           .update(products)
@@ -193,7 +209,7 @@ export function purchaseRoutes(db: Db) {
             onHand: p.onHand + line.qty,
             avgCost: weightedAverage(p.onHand, p.avgCost, line.qty, line.unitCost),
             lastCost: line.unitCost,
-            lastSupplierId: supplier.id,
+            lastSupplierId: supplierId,
           })
           .where(eq(products.id, p.id));
       }

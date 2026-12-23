@@ -7,7 +7,6 @@ import { employeeRoutes } from './employees.ts';
 import { productRoutes } from './products.ts';
 import { supplierRoutes } from './suppliers.ts';
 import { purchaseRoutes } from './purchases.ts';
-import { openingRoutes } from './opening.ts';
 import { homeRoutes } from './home.ts';
 
 // The only API routes that work without logging in.
@@ -33,7 +32,6 @@ export function createApp(db: Db, options: { serveClient?: boolean } = {}) {
   app.route('/api/products', productRoutes(db));
   app.route('/api/suppliers', supplierRoutes(db));
   app.route('/api/purchases', purchaseRoutes(db));
-  app.route('/api/opening-stock', openingRoutes(db));
   app.route('/api/home', homeRoutes(db));
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));

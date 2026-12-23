@@ -179,6 +179,7 @@ export function productRoutes(db: Db) {
         createdAt: priceHistory.createdAt,
         purchaseId: purchases.id,
         purchaseNumber: purchases.number,
+        purchasedOn: purchases.purchasedOn,
         purchaseQty: purchaseLines.qty,
         purchaseCancelledAt: purchases.cancelledAt,
       })
@@ -189,10 +190,10 @@ export function productRoutes(db: Db) {
       .leftJoin(purchases, eq(purchases.id, purchaseLines.purchaseId))
       .where(eq(priceHistory.productId, product.id))
       .orderBy(asc(priceHistory.createdAt));
-    const history: PriceChange[] = rows.map(({ purchaseId, purchaseNumber, purchaseQty, purchaseCancelledAt, ...r }) => ({
+    const history: PriceChange[] = rows.map(({ purchaseId, purchaseNumber, purchasedOn, purchaseQty, purchaseCancelledAt, ...r }) => ({
       ...r,
       createdAt: r.createdAt.toISOString(),
-      purchase: purchaseId ? { id: purchaseId, number: purchaseNumber!, qty: purchaseQty!, cancelled: purchaseCancelledAt !== null } : null,
+      purchase: purchaseId ? { id: purchaseId, number: purchaseNumber!, purchasedOn: purchasedOn!, qty: purchaseQty!, cancelled: purchaseCancelledAt !== null } : null,
     }));
     return c.json({ product: view(user, product), movements, ...costs, history });
   });
