@@ -1,5 +1,6 @@
 // mockups/products.html — the whole list, searched on the device (name, second name, any barcode), with
 // stock filters (block 03 decision 11: قليل = 1–3 pieces). Cost and last supplier: users who see costs only.
+// "اطبع الباركود" opens the stickers page with the products shown (one sticker per piece in the shop).
 import { useEffect, useMemo, useState } from 'react';
 import { formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
@@ -9,6 +10,7 @@ import { STOCK_LEVEL_LABELS, stockLevel, type StockLevel } from '../../shared/st
 import { api } from '../api.ts';
 import { Icon } from '../Icon.tsx';
 import { errorText, NoticeBox, StockBadge } from '../ui.tsx';
+import { stickersPath } from './Stickers.tsx';
 
 const FILTERS: (StockLevel | 'all')[] = ['all', 'ok', 'low', 'out'];
 const FILTER_TITLES: Record<StockLevel, string> = { ok: 'المنتجات المتوفرة', low: 'المنتجات اللي قربت تخلص', out: 'المنتجات الخلصانة' };
@@ -57,14 +59,20 @@ export function Products({ me }: { me: Me }) {
           <h1>المنتجات</h1>
           <p>{products ? (products.length ? `${productCount(products.length)} · ${inShop ? pieces(inShop) : '0 قطعة'} في المحل` : 'لسه مفيش منتجات') : ' '}</p>
         </div>
-        {can(me, 'addProducts') && (
-          <div className="actions">
+        <div className="actions">
+          {found.length > 0 && (
+            <a className="btn btn-outline" href={stickersPath(found.map((p) => p.id), true)} title="اطبع ملصقات الباركود للمنتجات اللي ظاهرة">
+              <Icon name="barcode" />
+              اطبع الباركود
+            </a>
+          )}
+          {can(me, 'addProducts') && (
             <a className="btn btn-primary" href="/products/new">
               <Icon name="plus" />
               منتج جديد
             </a>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <div className="stack">
@@ -144,14 +152,7 @@ export function Products({ me }: { me: Me }) {
                             </a>
                           </td>
                           <td data-label="الباركود">
-                            {p.barcodes.length ? (
-                              <span className="ltr small">
-                                {p.barcodes[0]}
-                                {p.barcodes.length > 1 && ` +${p.barcodes.length - 1}`}
-                              </span>
-                            ) : (
-                              <span className="small muted">—</span>
-                            )}
+                            {p.barcode ? <span className="ltr small">{p.barcode}</span> : <span className="small muted">—</span>}
                           </td>
                           <td className="n" data-label="سعر البيع">{formatMoney(p.defaultPrice)}</td>
                           {showCost && <td className="n" data-label="التكلفة">{cost === null ? '—' : formatMoney(cost)}</td>}

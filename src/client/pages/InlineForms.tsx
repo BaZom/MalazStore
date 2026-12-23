@@ -1,9 +1,11 @@
-// Pieces of the purchase screen (block 03 decision 6): find a product by name or barcode (typed or camera),
-// with "منتج جديد" beside the search and when nothing is found, and small in-page forms for a new supplier or
-// a new product, so the lines already entered are kept. The new-product form is kept as a draft too.
+// Pieces of the purchase and sell screens (block 03 decision 6): find a product by name or barcode (typed or
+// camera), with "منتج جديد" beside the search and when nothing is found, and small in-page forms for a new
+// supplier or a new product, so the lines already entered are kept. The new-product form is kept as a draft too.
+// Owner adjustments 2026-12-23: an unknown code is not used ("مش متسجل"); a new product gets the shop's own
+// barcode from the server; no minimum price.
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { parsePounds } from '../../shared/money.ts';
-import { cleanBarcode, isValidBarcode, matchesSearch, pricesProblem, type Product } from '../../shared/products.ts';
+import { cleanBarcode, matchesSearch, priceProblem, type Product } from '../../shared/products.ts';
 import type { SupplierOption } from '../../shared/purchasing.ts';
 import type { Me } from '../../shared/permissions.ts';
 import { api, ApiError } from '../api.ts';
@@ -17,34 +19,31 @@ export const looksLikeBarcode = (text: string) => /^\d{6,}$/.test(cleanBarcode(t
 
 /**
  * Search box with results; Enter picks an exact barcode or the only result. The camera button reads a
- * barcode. With `onNew` (users who may add products): "منتج جديد" beside the search, and the typed text or
- * an unknown barcode offered as a new product.
+ * barcode. With `onNew` (users who may add products): "منتج جديد" beside the search, and the typed name
+ * offered as a new product. An unknown barcode is not used: "مش متسجل" (+ "منتج جديد" with `onNew`).
  */
 export function ProductPicker({ products, onPick, onNew }: { products: Product[]; onPick: (p: Product) => void; onNew?: (text: string) => void }) {
   const [query, setQuery] = useState('');
   const [camera, setCamera] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const found = useMemo(() => (query.trim() ? products.filter((p) => matchesSearch(p, query)).slice(0, 8) : []), [products, query]);
 
   function pick(p: Product) {
     onPick(p);
     setQuery('');
-    setNotice(null);
+    setUnknownCode(null);
   }
 
   function byBarcode(raw: string): boolean {
     const code = cleanBarcode(raw);
-    const exact = products.find((p) => p.barcodes.includes(code));
+    const exact = products.find((p) => p.barcode === code);
     if (exact) pick(exact);
     return !!exact;
   }
 
   function unknown(code: string) {
-    setNotice({ kind: 'bad', text: `الباركود ${code} مش متسجل على أي منتج عندنا.${onNew ? '' : ' قول لصاحب المحل يضيفه.'}` });
-    if (onNew) {
-      setQuery('');
-      onNew(code);
-    }
+    setQuery('');
+    setUnknownCode(code);
   }
 
   function onKey(e: KeyboardEvent<HTMLInputElement>) {
@@ -62,7 +61,7 @@ export function ProductPicker({ products, onPick, onNew }: { products: Product[]
         <label className="with-icon">
           <span className="sr-only">ضيف منتج</span>
           <Icon name="search" />
-          <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder="ضيف منتج: اكتب الاسم أو الباركود" />
+          <input className="input" type="search" value={query} onChange={(e) => { setQuery(e.target.value); setUnknownCode(null); }} onKeyDown={onKey} placeholder="ضيف منتج: اكتب الاسم أو الباركود" />
         </label>
         <button type="button" className="icon-btn dark" aria-label="امسح باركود" aria-pressed={camera} onClick={() => setCamera((on) => !on)}>
           <Icon name="barcode" />
@@ -100,7 +99,7 @@ export function ProductPicker({ products, onPick, onNew }: { products: Product[]
                 type="button"
                 className="btn btn-primary btn-sm"
                 onClick={() => {
-                  onNew(query.trim());
+                  onNew(looksLikeBarcode(query) ? '' : query.trim()); // a code that isn't ours is not used
                   setQuery('');
                 }}
               >
@@ -112,7 +111,28 @@ export function ProductPicker({ products, onPick, onNew }: { products: Product[]
           )}
         </div>
       )}
-      <NoticeBox notice={notice} />
+      {unknownCode && (
+        <div className="alert a-warn" role="alert">
+          <Icon name="alert" size={18} />
+          <span>
+            <b>مش متسجل:</b> الباركود <span className="ltr">{unknownCode}</span> مش على أي منتج عندنا.{' '}
+            {onNew ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setUnknownCode(null);
+                  onNew('');
+                }}
+              >
+                منتج جديد
+              </button>
+            ) : (
+              'قول لصاحب المحل يضيفه.'
+            )}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -161,19 +181,32 @@ export function SupplierForm({ withArea, onSaved, onCancel }: { withArea: boolea
   );
 }
 
-type Problem = { kind: 'similar'; products: Product[] } | { kind: 'barcode'; message: string; product: Product } | null;
+type Problem = { kind: 'similar'; products: Product[] } | null;
 
-type ProductDraft = { name: string; barcode: string; price: string; min: string };
-const blankProduct = (): ProductDraft => ({ name: '', barcode: '', price: '', min: '' });
+type ProductDraft = { name: string; price: string };
+const blankProduct = (): ProductDraft => ({ name: '', price: '' });
 
 /**
- * New product (name, barcode, prices), as the block 02 form: similar name warns, a taken barcode is refused.
- * `prefill` (the searched text or an unknown barcode) starts a fresh form; without it, the form's draft comes back.
+ * New product (name, selling price), as the block 02 form: a similar name warns; the server gives it the shop's
+ * barcode. `prefill` (the searched name) starts a fresh form; without it, the form's draft comes back.
+ * `draft`: the device draft's name (one per screen).
  */
-export function NewProductForm({ me, prefill, onSaved, onCancel }: { me: Me; prefill?: string; onSaved: (p: Product) => void; onCancel: () => void }) {
-  const fresh = prefill ? { ...blankProduct(), ...(looksLikeBarcode(prefill) ? { barcode: cleanBarcode(prefill) } : { name: prefill }) } : undefined;
-  const [form, setForm, clearForm] = useDraft(draftKey('purchase-new-product', me.id), blankProduct, fresh);
-  const { name, barcode, price, min } = form;
+export function NewProductForm({
+  me,
+  prefill,
+  draft = 'purchase-new-product',
+  onSaved,
+  onCancel,
+}: {
+  me: Me;
+  prefill?: string;
+  draft?: string;
+  onSaved: (p: Product) => void;
+  onCancel: () => void;
+}) {
+  const fresh = prefill && !looksLikeBarcode(prefill) ? { ...blankProduct(), name: prefill } : undefined;
+  const [form, setForm, clearForm] = useDraft(draftKey(draft, me.id), blankProduct, fresh);
+  const { name, price } = form;
   const set = (change: Partial<ProductDraft>) => setForm((f) => ({ ...f, ...change }));
   const [problem, setProblem] = useState<Problem>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -183,20 +216,16 @@ export function NewProductForm({ me, prefill, onSaved, onCancel }: { me: Me; pre
     setNotice(null);
     setProblem(null);
     const defaultPrice = parsePounds(price);
-    const minPrice = parsePounds(min);
-    const wrong = pricesProblem(defaultPrice, minPrice);
+    const wrong = priceProblem(defaultPrice);
     if (wrong) return setNotice({ kind: 'bad', text: wrong });
-    const code = cleanBarcode(barcode);
-    if (code && !isValidBarcode(code)) return setNotice({ kind: 'bad', text: 'الباركود مش مظبوط: أرقام أو حروف إنجليزي من غير مسافات.' });
     setBusy(true);
     try {
-      const { product } = await api<{ product: Product }>('/api/products', { method: 'POST', body: { name, defaultPrice, minPrice, barcodes: code ? [code] : [], confirmSimilar } });
+      const { product } = await api<{ product: Product }>('/api/products', { method: 'POST', body: { name, defaultPrice, confirmSimilar } });
       clearForm();
       onSaved(product);
       return;
     } catch (err) {
       if (err instanceof ApiError && err.code === 'similar_name') setProblem({ kind: 'similar', products: err.data.similar as Product[] });
-      else if (err instanceof ApiError && err.code === 'barcode_taken') setProblem({ kind: 'barcode', message: err.message, product: err.data.product as Product });
       else setNotice({ kind: 'bad', text: errorText(err) });
     }
     setBusy(false);
@@ -215,7 +244,7 @@ export function NewProductForm({ me, prefill, onSaved, onCancel }: { me: Me; pre
   }
 
   function discard() {
-    if ((name || barcode || price || min) && !window.confirm('تمسح المنتج الجديد ده؟')) return;
+    if ((name || price) && !window.confirm('تمسح المنتج الجديد ده؟')) return;
     clearForm();
     onCancel();
   }
@@ -228,26 +257,13 @@ export function NewProductForm({ me, prefill, onSaved, onCancel }: { me: Me; pre
         <input className="input" id="np-name" value={name} onChange={(e) => set({ name: e.target.value })} autoFocus={!name} required />
       </div>
       <div className="field">
-        <label htmlFor="np-bc">الباركود <span className="muted" style={{ fontWeight: 400 }}>(لو موجود)</span></label>
-        <input className="input" id="np-bc" inputMode="numeric" dir="ltr" style={{ textAlign: 'right' }} value={barcode} onChange={(e) => set({ barcode: e.target.value })} />
-      </div>
-      <div className="grid g2">
-        <div className="field">
-          <label htmlFor="np-price">سعر البيع المعتاد</label>
-          <div className="with-unit">
-            <input className="input tnum" id="np-price" inputMode="decimal" value={price} onChange={(e) => set({ price: e.target.value })} autoFocus={!!name} required />
-            <span className="unit">ج.م.</span>
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="np-min">أقل سعر للبيع</label>
-          <div className="with-unit">
-            <input className="input tnum" id="np-min" inputMode="decimal" value={min} onChange={(e) => set({ min: e.target.value })} required />
-            <span className="unit">ج.م.</span>
-          </div>
+        <label htmlFor="np-price">سعر البيع</label>
+        <div className="with-unit">
+          <input className="input tnum" id="np-price" inputMode="decimal" value={price} onChange={(e) => set({ price: e.target.value })} autoFocus={!!name} required />
+          <span className="unit">ج.م.</span>
         </div>
       </div>
-      <span className="hint">الاسم التاني والتصنيف تقدر تضيفهم بعدين من صفحة المنتج.</span>
+      <span className="hint">الباركود السيستم بيعمله لوحده، وتقدر تطبعه من صفحة المنتج. الاسم التاني والتصنيف تضيفهم بعدين من صفحة المنتج.</span>
       <NoticeBox notice={notice} />
       {problem?.kind === 'similar' && (
         <div className="card sun stack tight">
@@ -259,14 +275,6 @@ export function NewProductForm({ me, prefill, onSaved, onCancel }: { me: Me; pre
             </button>
           ))}
           <button className="btn btn-outline btn-sm" type="button" disabled={busy} onClick={() => void save(true)}>اعمل منتج مختلف</button>
-        </div>
-      )}
-      {problem?.kind === 'barcode' && (
-        <div className="stack tight">
-          <NoticeBox notice={{ kind: 'bad', text: problem.message }} />
-          <button type="button" className="prow" style={{ padding: 0, border: 0 }} onClick={() => use(problem.product)}>
-            <ProductRow product={problem.product} as="div" end={<span className="badge b-info">استخدمه</span>} />
-          </button>
         </div>
       )}
       <div className="row">

@@ -1,14 +1,14 @@
 // mockups/scan.html — camera finds the barcode by itself, or type it. Looks only in the shop's own
-// products (every barcode of each product); an unknown barcode goes to a new or an existing product.
+// products. An unknown code is not used (owner adjustments 2026-12-23: only the shop's own barcodes): "مش
+// متسجل", and "منتج جديد" (which gets a new shop barcode) for users who may add products.
 // "اشتري منه" (block 03) opens the purchase screen with the product.
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { can, type Me } from '../../shared/permissions.ts';
-import { cleanBarcode, isValidBarcode, matchesSearch, type Product } from '../../shared/products.ts';
+import { cleanBarcode, isValidBarcode, type Product } from '../../shared/products.ts';
 import { api, ApiError } from '../api.ts';
 import { Icon } from '../Icon.tsx';
-import { navigate } from '../nav.ts';
 import { getDetector } from '../scanner.ts';
-import { errorText, NoticeBox, ProductRow, type Notice } from '../ui.tsx';
+import { errorText, NoticeBox, ProductRow } from '../ui.tsx';
 
 type Result =
   | { status: 'idle' }
@@ -85,14 +85,14 @@ export function Scan({ me }: { me: Me }) {
         <form className="card stack tight" onSubmit={submitManual}>
           <label className="label" htmlFor="manual">الكاميرا مش شغالة؟ اكتب الرقم</label>
           <div className="searchbar">
-            <input className="input" id="manual" inputMode="numeric" dir="ltr" placeholder="4210201437963" style={{ textAlign: 'right' }} value={manual} onChange={(e) => setManual(e.target.value)} />
+            <input className="input" id="manual" inputMode="numeric" dir="ltr" placeholder="2000000000015" style={{ textAlign: 'right' }} value={manual} onChange={(e) => setManual(e.target.value)} />
             <button className="btn btn-outline" type="submit" disabled={result.status === 'looking'}>دوّر</button>
           </div>
         </form>
 
         <div className="alert a-info">
           <Icon name="info" size={18} />
-          <span><b>لو الباركود مش متسجل عندنا</b>، تقدر تضيفه لمنتج موجود أو تعمل منتج جديد وتكتب اسمه.</span>
+          <span><b>بنستخدم باركود المحل بس</b>: كل منتج ليه باركود السيستم عمله، بتطبعه من صفحة المنتج. باركود المصنع مش بيتسجل.</span>
         </div>
       </div>
     </>
@@ -179,37 +179,8 @@ export function Camera({ active, code, onCode }: { active: boolean; code: string
   );
 }
 
-/** Unknown barcode: new product with it, or add it to an existing product (users allowed to add products). */
+/** Unknown code: not one of the shop's. A new product gets its own shop barcode (the scanned code isn't used). */
 function Unknown({ me, code }: { me: Me; code: string }) {
-  const [picking, setPicking] = useState(false);
-  const [products, setProducts] = useState<Product[] | null>(null);
-  const [query, setQuery] = useState('');
-  const [notice, setNotice] = useState<Notice>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!picking || products) return;
-    api<{ products: Product[] }>('/api/products').then(
-      (r) => setProducts(r.products),
-      (err: unknown) => setNotice({ kind: 'bad', text: errorText(err) }),
-    );
-  }, [picking, products]);
-
-  const found = useMemo(() => (query.trim() ? (products ?? []).filter((p) => matchesSearch(p, query)).slice(0, 8) : []), [products, query]);
-
-  async function addTo(product: Product) {
-    if (!window.confirm(`تضيف الباركود ${code} لـ"${product.name}"؟`)) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      await api(`/api/products/${product.id}/barcodes`, { method: 'POST', body: { barcode: code } });
-      navigate(`/products/${product.id}`);
-    } catch (err) {
-      setNotice({ kind: 'bad', text: errorText(err) });
-      setBusy(false);
-    }
-  }
-
   return (
     <section className="card stack tight" style={{ borderColor: '#F5DFA0' }}>
       <div className="row">
@@ -218,42 +189,15 @@ function Unknown({ me, code }: { me: Me; code: string }) {
       </div>
       {can(me, 'addProducts') ? (
         <>
-          <div className="grid g2">
-            <a className="btn btn-primary btn-block" href={`/products/new?barcode=${encodeURIComponent(code)}`}>
-              <Icon name="plus" />
-              منتج جديد
-            </a>
-            <button className="btn btn-outline btn-block" type="button" onClick={() => setPicking(true)} aria-expanded={picking}>ضيفه لمنتج موجود</button>
-          </div>
-          {picking && (
-            <div className="stack tight">
-              <label className="with-icon">
-                <span className="sr-only">دوّر على المنتج</span>
-                <Icon name="search" />
-                <input className="input" type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="اكتب اسم المنتج" />
-              </label>
-              {found.map((p) => (
-                <button key={p.id} type="button" className="prow" disabled={busy} onClick={() => void addTo(p)}>
-                  <span className="info">
-                    <span className="name">{p.name}</span>
-                    {p.altName && (
-                      <>
-                        <br />
-                        <span className="meta">{p.altName}</span>
-                      </>
-                    )}
-                  </span>
-                  <span className="end"><span className="badge b-info">ضيف هنا</span></span>
-                </button>
-              ))}
-              {query.trim() && products && found.length === 0 && <p className="small muted">مفيش منتج بالاسم ده.</p>}
-            </div>
-          )}
+          <a className="btn btn-primary btn-block" href="/products/new">
+            <Icon name="plus" />
+            منتج جديد
+          </a>
+          <p className="small muted">المنتج الجديد بياخد باركود المحل، اطبعه من صفحة المنتج. لو المنتج متسجل قبل كده، دوّر عليه بالاسم واطبع الباركود بتاعه.</p>
         </>
       ) : (
-        <p className="small">قول لصاحب المحل يضيف الباركود ده لمنتج موجود أو يعمل منتج جديد.</p>
+        <p className="small">قول لصاحب المحل يضيفه.</p>
       )}
-      <NoticeBox notice={notice} />
     </section>
   );
 }

@@ -1,13 +1,14 @@
 // Block 04: sales (BUILD_PLAN.md §2 "Sales are never blocked", "Offline and sync"). The device makes the
 // sale id, the line ids and the sale time, so a sale sent twice (double tap, retry, block 04b's queue) is
 // saved once. In one transaction: the sale, its lines with the server's cost snapshot (products.avg_cost;
-// 0 when never bought, decision 14) and flags (below the minimum the device showed; stock going below 0),
+// 0 when never bought, decision 14), the selling price in force at the sale time (owner adjustments
+// 2026-12-23: no minimum price) and flags (sold below that price; stock going below 0),
 // a negative `sale` stock movement per line, and products.on_hand. A sale never blocks, never changes a
 // price and never touches price_history. Employees open only their own sales and never see costs.
 import { Hono, type Context } from 'hono';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { products, saleLines, sales, stockMovements, users } from './db/schema.ts';
+import { priceHistory, products, saleLines, sales, stockMovements, users } from './db/schema.ts';
 import { fail, requirePermission, type AppEnv } from './auth.ts';
 import { hideCosts } from './costs.ts';
 import { isPiasters, isUniqueViolation, isUuid, isWhole, readBody, type Tx } from './body.ts';
@@ -17,7 +18,7 @@ import { MAX_PIASTERS } from '../shared/products.ts';
 import { MAX_QTY } from '../shared/stock.ts';
 import { FUTURE_SLACK_MS, MAX_SALE_LINES, type SaleLineView, type SaleSaved, type SaleView } from '../shared/sales.ts';
 
-type Line = { id: string; productId: string; qty: number; unitPrice: number; minPrice: number };
+type Line = { id: string; productId: string; qty: number; unitPrice: number };
 
 const notFound = (c: Context) => fail(c, 404, 'not_found', 'البيعة دي مش موجودة.');
 const idTaken = (c: Context) => fail(c, 409, 'id_taken', 'حصلت مشكلة. افتح بيعة جديدة وجرّب تاني.');
@@ -49,9 +50,9 @@ async function loadSale(db: Db | Tx, id: string): Promise<(SaleView & { createdB
       category: products.category,
       qty: saleLines.qty,
       unitPrice: saleLines.unitPrice,
-      minPrice: saleLines.minPrice,
+      listPrice: saleLines.listPrice,
       onHand: products.onHand,
-      belowMinPrice: saleLines.belowMinPrice,
+      belowListPrice: saleLines.belowListPrice,
       stockWentNegative: saleLines.stockWentNegative,
       unitCost: saleLines.unitCost,
     })
@@ -78,10 +79,9 @@ function readLines(value: unknown): Line[] | string {
     if (!v || typeof v !== 'object' || !isUuid(v.id) || !isUuid(v.productId)) return 'البيانات مش مظبوطة.';
     if (!isWhole(v.qty, 1, MAX_QTY)) return 'الكمية لازم تكون رقم صحيح من 1 وطالع.';
     if (!isPiasters(v.unitPrice)) return 'اكتب سعر القطعة (صفر أو أكتر).';
-    if (!isPiasters(v.minPrice)) return 'البيانات مش مظبوطة.';
     if (lines.some((l) => l.productId === v.productId)) return 'نفس المنتج متكرر في البيعة. خليه في سطر واحد.';
     if (lines.some((l) => l.id === v.id)) return 'البيانات مش مظبوطة.';
-    lines.push({ id: v.id, productId: v.productId, qty: v.qty, unitPrice: v.unitPrice, minPrice: v.minPrice });
+    lines.push({ id: v.id, productId: v.productId, qty: v.qty, unitPrice: v.unitPrice });
   }
   return lines;
 }
@@ -92,6 +92,21 @@ function saleTime(value: unknown, now = new Date()): Date | null {
   const t = new Date(value);
   if (Number.isNaN(t.getTime())) return null;
   return t.getTime() - now.getTime() > FUTURE_SLACK_MS ? now : t;
+}
+
+/**
+ * The selling price in force at the sale time: the latest price_history sell row at or before it, else the
+ * product's price now (owner adjustments 2026-12-23, item 15). An offline sale sent later still compares
+ * with the price of its own time.
+ */
+async function priceAt(tx: Tx, product: { id: string; defaultPrice: number }, at: Date): Promise<number> {
+  const [row] = await tx
+    .select({ price: priceHistory.price })
+    .from(priceHistory)
+    .where(and(eq(priceHistory.productId, product.id), eq(priceHistory.kind, 'sell'), lte(priceHistory.createdAt, at)))
+    .orderBy(desc(priceHistory.createdAt))
+    .limit(1);
+  return row?.price ?? product.defaultPrice;
 }
 
 export function saleRoutes(db: Db) {
@@ -141,6 +156,7 @@ export function saleRoutes(db: Db) {
         const locked = await tx.select().from(products).where(inArray(products.id, lines.map((l) => l.productId))).orderBy(asc(products.id)).for('update');
         for (const line of lines) {
           const p = locked.find((x) => x.id === line.productId)!;
+          const listPrice = await priceAt(tx, p, createdAt);
           await tx.insert(saleLines).values({
             id: line.id,
             saleId: id,
@@ -148,9 +164,9 @@ export function saleRoutes(db: Db) {
             qty: line.qty,
             unitPrice: line.unitPrice,
             unitCost: p.avgCost,
-            minPrice: line.minPrice,
+            listPrice,
             onHandBefore: p.onHand,
-            belowMinPrice: line.unitPrice < line.minPrice,
+            belowListPrice: line.unitPrice < listPrice,
             stockWentNegative: p.onHand - line.qty < 0,
           });
           await tx.insert(stockMovements).values({ productId: p.id, type: 'sale', qtyDelta: -line.qty, unitCost: p.avgCost, sourceId: line.id, createdBy: user.id });

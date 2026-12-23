@@ -1,5 +1,5 @@
 // mockups/sale-done.html — the saved sale: number, who sold it and when, the lines with the agreed prices,
-// cash received, change and what's left in the shop. Flagged lines (below the minimum, past stock) are marked.
+// cash received, change and what's left in the shop. Flagged lines (below the selling price, past stock) are marked.
 // Users who may see costs also get the cost of the goods sold.
 import { useEffect, useState } from 'react';
 import { formatAmount, formatMoney } from '../../shared/money.ts';
@@ -26,7 +26,7 @@ export function SaleDone({ id }: { id: string }) {
   if (!sale) return null;
   const number = saleNumber(sale.number);
   const totalPieces = sale.lines.reduce((n, l) => n + l.qty, 0);
-  const flagged = sale.lines.some((l) => l.belowMinPrice || l.stockWentNegative);
+  const flagged = sale.lines.some((l) => l.belowListPrice || l.stockWentNegative);
 
   return (
     <div className="stack">
@@ -56,7 +56,7 @@ export function SaleDone({ id }: { id: string }) {
               </span>
               <span className="end">
                 <span className="price">{formatMoney(l.qty * l.unitPrice)}</span>
-                {l.belowMinPrice && <span className="badge b-low">أقل من الحد</span>}
+                {l.belowListPrice && <span className="badge b-low">أقل من سعر البيع</span>}
                 {l.stockWentNegative && <span className="badge b-low">أكتر من المخزون</span>}
               </span>
             </div>

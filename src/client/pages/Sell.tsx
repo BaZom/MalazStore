@@ -1,12 +1,14 @@
 // mockups/sell.html — find or scan, set the price agreed with the customer per line, cash received and the
-// change. Below the minimum price or more than the recorded stock: a warning, never a block (the sale is
-// saved and flagged for the owner). Employees see the minimum price and the warnings (decision 7), never costs.
+// change. Below the selling price or more than the recorded stock: a warning, never a block (the sale is
+// saved and flagged for the owner; owner adjustments 2026-12-23: no minimum price, the server compares with the
+// selling price in force at the sale time). Employees see the selling price and the warnings, never costs.
+// Owner and users who may add products can add an unknown product here (item 18); it goes into the cart.
 // Cash less than the total is refused (decision 6): "ناقص" and the confirm button is disabled.
 // The cart is kept on the device until saved or "امسح" (like the purchase screen); its sale id is kept with it,
 // so the server saves it once even if it is sent twice.
 import { useEffect, useRef, useState } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
-import type { Me } from '../../shared/permissions.ts';
+import { can, type Me } from '../../shared/permissions.ts';
 import { pieces, productCount } from '../../shared/plural.ts';
 import { thumbText, type Product } from '../../shared/products.ts';
 import { MAX_QTY } from '../../shared/stock.ts';
@@ -16,14 +18,14 @@ import { draftKey, useDraft } from '../draft.ts';
 import { Icon } from '../Icon.tsx';
 import { navigate } from '../nav.ts';
 import { count, errorText, newId, NoticeBox, StockBadge, type Notice } from '../ui.tsx';
-import { ProductPicker } from './InlineForms.tsx';
+import { NewProductForm, ProductPicker } from './InlineForms.tsx';
 
 type Line = { id: string; productId: string; qty: string; price: string };
 
 /** The cart as kept on the device. `cash` is used once typed or picked; until then it follows the total. */
-type Draft = { id: string; lines: Line[]; cash: string; cashTouched: boolean };
+type Draft = { id: string; lines: Line[]; cash: string; cashTouched: boolean; newProduct: boolean };
 
-const blankDraft = (): Draft => ({ id: newId(), lines: [], cash: '', cashTouched: false });
+const blankDraft = (): Draft => ({ id: newId(), lines: [], cash: '', cashTouched: false, newProduct: false });
 
 const parseQty = (q: string) => (/^\d+$/.test(q.trim()) ? Number(q.trim()) : null);
 
@@ -41,6 +43,8 @@ function quickCash(total: number): number[] {
 
 export function Sell({ me }: { me: Me }) {
   const [draft, setDraft, clearDraft] = useDraft(draftKey('sale', me.id), blankDraft);
+  const mayAddProducts = can(me, 'addProducts');
+  const [prefill, setPrefill] = useState<string | undefined>(undefined);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -76,10 +80,21 @@ export function Sell({ me }: { me: Me }) {
   const update = (productId: string, c: Partial<Line>) => setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.productId === productId ? { ...l, ...c } : l)) }));
   const remove = (productId: string) => setDraft((d) => ({ ...d, lines: d.lines.filter((l) => l.productId !== productId) }));
 
+  function openNewProduct(text: string) {
+    setPrefill(text || undefined);
+    setDraft((d) => ({ ...d, newProduct: true }));
+  }
+
+  function closeNewProduct() {
+    setPrefill(undefined);
+    setDraft((d) => ({ ...d, newProduct: false }));
+  }
+
   function startOver() {
     if (!window.confirm('تمسح البيعة دي وتبدأ من الأول؟')) return;
     clearDraft();
     setNotice(null);
+    setPrefill(undefined);
   }
 
   if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
@@ -98,7 +113,7 @@ export function Sell({ me }: { me: Me }) {
   const short = change !== null && change < 0;
   const flagged = lines.some((l) => {
     const price = parsePounds(l.price);
-    return (price !== null && price < l.product.minPrice) || (parseQty(l.qty) ?? 0) > l.product.onHand;
+    return (price !== null && price < l.product.defaultPrice) || (parseQty(l.qty) ?? 0) > l.product.onHand;
   });
 
   async function confirm() {
@@ -111,7 +126,7 @@ export function Sell({ me }: { me: Me }) {
       const unitPrice = parsePounds(l.price);
       if (qty === null || qty < 1 || qty > MAX_QTY) return setNotice({ kind: 'bad', text: `اكتب كمية ${l.product.name} (رقم صحيح من 1 وطالع).` });
       if (unitPrice === null) return setNotice({ kind: 'bad', text: `اكتب سعر القطعة لـ${l.product.name}.` });
-      body.push({ id: l.id, productId: l.product.id, qty, unitPrice, minPrice: l.product.minPrice });
+      body.push({ id: l.id, productId: l.product.id, qty, unitPrice });
     }
     if (cash === null) return setNotice({ kind: 'bad', text: 'اكتب استلمت كام من الزبون، بالأرقام.' });
     if (cash < total) return setNotice({ kind: 'bad', text: `المبلغ ناقص ${formatMoney(total - cash)}.` });
@@ -142,7 +157,21 @@ export function Sell({ me }: { me: Me }) {
       </div>
       <div className="split">
         <div className="stack">
-          <ProductPicker products={products} onPick={(p) => addLine(p)} />
+          <ProductPicker products={products} onPick={(p) => addLine(p)} onNew={mayAddProducts ? openNewProduct : undefined} />
+          {draft.newProduct && mayAddProducts && (
+            <NewProductForm
+              key={prefill ?? ''}
+              me={me}
+              prefill={prefill}
+              draft="sale-new-product"
+              onCancel={closeNewProduct}
+              onSaved={(p) => {
+                setProducts((list) => (list && !list.some((x) => x.id === p.id) ? [...list, p] : list));
+                closeNewProduct();
+                addLine(p);
+              }}
+            />
+          )}
           <div className="section-title">
             <h2>في السلة</h2>
             <span className="small muted">{lines.length ? productCount(lines.length) : ''}</span>
@@ -196,7 +225,7 @@ export function Sell({ me }: { me: Me }) {
             <button className="btn btn-primary btn-lg btn-block" type="button" disabled={busy || short || lines.length === 0} onClick={() => void confirm()}>
               {busy ? 'بنسجّل…' : 'سجّل البيعة'}
             </button>
-            <p className="small muted">سعر المنتج الأساسي مش هيتغير بالبيعة دي.</p>
+            <p className="small muted">سعر البيع بتاع المنتج مش هيتغير بالبيعة دي.</p>
           </section>
           {lines.length > 0 && (
             <section className="card stack tight">
@@ -217,7 +246,7 @@ function CartLine({ line, product: p, lineTotal, onChange, onRemove }: { line: L
   const qty = parseQty(line.qty);
   const price = line.price.trim() ? parsePounds(line.price) : null;
   const priceId = `price-${p.id}`;
-  const below = price !== null && price < p.minPrice;
+  const below = price !== null && price < p.defaultPrice;
   const pastStock = qty !== null && qty > p.onHand;
   const step = (d: number) => onChange({ qty: String(Math.max(1, (qty ?? 0) + d)) });
 
@@ -255,7 +284,7 @@ function CartLine({ line, product: p, lineTotal, onChange, onRemove }: { line: L
         </div>
       </div>
       <div className="small muted">
-        السعر الأساسي <b>{formatMoney(p.defaultPrice)}</b> · أقل سعر <b>{formatMoney(p.minPrice)}</b>
+        سعر البيع <b>{formatMoney(p.defaultPrice)}</b>
       </div>
       {line.price.trim() && price === null && <NoticeBox notice={{ kind: 'bad', text: 'اكتب السعر بالأرقام، زي 1100 أو 12.50.' }} />}
       {!line.price.trim() && <NoticeBox notice={{ kind: 'bad', text: 'اكتب سعر القطعة.' }} />}
@@ -263,7 +292,7 @@ function CartLine({ line, product: p, lineTotal, onChange, onRemove }: { line: L
       {below && (
         <div className="alert a-warn">
           <Icon name="alert" size={18} />
-          <span><b>السعر أقل من الحد ({formatMoney(p.minPrice)}).</b> مش مشكلة، هنسجلها ونبلّغ صاحب المحل.</span>
+          <span><b>السعر أقل من سعر البيع ({formatMoney(p.defaultPrice)}).</b> مش مشكلة، هنسجلها ونبلّغ صاحب المحل.</span>
         </div>
       )}
       {pastStock && (
@@ -273,7 +302,7 @@ function CartLine({ line, product: p, lineTotal, onChange, onRemove }: { line: L
         </div>
       )}
       {price !== null && !below && !pastStock && (
-        <div className="alert a-ok"><Icon name="check" size={18} /><span>السعر تمام، جوّه الحد المسموح.</span></div>
+        <div className="alert a-ok"><Icon name="check" size={18} /><span>السعر تمام.</span></div>
       )}
       <div className="kv" style={{ border: 0, paddingBottom: 0 }}>
         <span className="k">إجمالي المنتج</span>

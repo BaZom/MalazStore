@@ -251,7 +251,7 @@ function EmployeeCard({ employee, onChange }: { employee: Employee; onChange: (e
       <PermissionSwitches value={permissions} onChange={setPermissions} />
       <div className="alert a-info" style={{ marginTop: 14 }}>
         <Icon name="info" size={18} />
-        <span>البيع عمره ما بيتمنع: لو حد باع تحت الحد أو باع حاجة السيستم شايفها خلصانة، البيعة بتتسجل وبيوصلك تنبيه.</span>
+        <span>البيع عمره ما بيتمنع: لو حد باع أقل من سعر البيع أو باع حاجة السيستم شايفها خلصانة، البيعة بتتسجل وبيوصلك تنبيه.</span>
       </div>
 
       {notice && <div style={{ marginTop: 14 }}><NoticeBox notice={notice} /></div>}

@@ -5,7 +5,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
 import { changeCount, pieces } from '../../shared/plural.ts';
-import { OTHER_REASON, PRICE_REASONS, pricesProblem, thumbText, type PriceChange, type Product } from '../../shared/products.ts';
+import { OTHER_REASON, PRICE_REASONS, priceProblem, thumbText, type PriceChange, type Product } from '../../shared/products.ts';
 import { purchaseNumber } from '../../shared/stock.ts';
 import type { Me } from '../../shared/permissions.ts';
 import type { SupplierPrice } from '../../shared/purchasing.ts';
@@ -113,15 +113,17 @@ export function PriceHistory({ me, id }: { me: Me; id: string }) {
             ) : (
               <div className="table-wrap">
                 <table className="t rt">
-                  <thead><tr><th>التاريخ</th><th className="n">سعر البيع</th><th className="n">أقل سعر</th><th>مين غيّره</th><th>السبب</th><th className="n">التغيير</th></tr></thead>
+                  <thead><tr><th>التاريخ</th><th className="n">سعر البيع</th><th>مين غيّره</th><th>السبب</th><th className="n">التغيير</th></tr></thead>
                   <tbody>
                     {[...sell].reverse().map((h, i, rows) => (
                       <tr key={h.id}>
                         <td className="main">{dayMonth(h.createdAt)}</td>
                         <td className="n bold" data-label="سعر البيع">{formatMoney(h.price)}</td>
-                        <td className="n" data-label="أقل سعر">{h.minPrice === null ? '—' : formatMoney(h.minPrice)}</td>
                         <td data-label="مين غيّره">{h.createdByName}</td>
-                        <td data-label="السبب">{h.reason ?? '—'}</td>
+                        <td data-label="السبب">
+                          {h.reason ?? '—'}
+                          {h.source === 'purchase' && h.purchase && <> · <a href={`/purchases/${h.purchase.id}`} className="ltr">{purchaseNumber(h.purchase.number)}</a></>}
+                        </td>
                         <td className="n" data-label="التغيير"><ChangeBadge price={h.price} before={rows[i + 1]?.price} upClass="b-tomato" /></td>
                       </tr>
                     ))}
@@ -136,7 +138,6 @@ export function PriceHistory({ me, id }: { me: Me; id: string }) {
           <section className="card">
             <h2 style={{ marginBottom: 6 }}>دلوقتي</h2>
             <div className="kv"><span className="k">سعر البيع</span><span className="v">{formatMoney(product.defaultPrice)}</span></div>
-            <div className="kv"><span className="k">أقل سعر</span><span className="v">{formatMoney(product.minPrice)}</span></div>
             {product.lastCost != null && <Profit product={product} />}
             <div className="kv"><span className="k">في المحل</span><span className="v"><StockBadge onHand={product.onHand} /></span></div>
           </section>
@@ -151,13 +152,11 @@ export function PriceHistory({ me, id }: { me: Me; id: string }) {
 function Profit({ product }: { product: Product }) {
   const avg = product.avgCost ?? 0;
   const profit = product.defaultPrice - avg;
-  const atMin = product.minPrice - avg;
   const pct = product.defaultPrice > 0 ? Math.round((profit / product.defaultPrice) * 100) : 0;
   return (
     <>
       <div className="kv"><span className="k">متوسط التكلفة</span><span className="v">{formatMoney(avg)}</span></div>
       <div className="kv"><span className="k">المكسب في القطعة</span><span className="v" style={{ color: profit > 0 ? 'var(--ok)' : 'var(--tomato-d)' }}>{formatMoney(profit)} · {pct}%</span></div>
-      <div className="kv"><span className="k">لو اتباعت بأقل سعر</span><span className="v" style={atMin <= 0 ? { color: 'var(--tomato-d)' } : undefined}>{formatMoney(atMin)}</span></div>
     </>
   );
 }
@@ -197,13 +196,13 @@ function CompareSuppliers({ prices }: { prices: SupplierPrice[] }) {
   );
 }
 
-type PriceDraft = { price: string; min: string; reason: string; otherReason: string };
+type PriceDraft = { price: string; reason: string; otherReason: string };
 
-const pricesNow = (defaultPrice: number, minPrice: number): PriceDraft => ({ price: formatAmount(defaultPrice), min: formatAmount(minPrice), reason: PRICE_REASONS[0], otherReason: '' });
+const priceNow = (defaultPrice: number): PriceDraft => ({ price: formatAmount(defaultPrice), reason: PRICE_REASONS[0], otherReason: '' });
 
 function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved: () => void }) {
-  const [form, setForm, clearForm] = useDraft(draftKey(`price:${product.id}`, me.id), () => pricesNow(product.defaultPrice, product.minPrice));
-  const { price, min, reason, otherReason } = form;
+  const [form, setForm, clearForm] = useDraft(draftKey(`price:${product.id}`, me.id), () => priceNow(product.defaultPrice));
+  const { price, reason, otherReason } = form;
   const set = (change: Partial<PriceDraft>) => setForm((f) => ({ ...f, ...change }));
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
@@ -211,8 +210,7 @@ function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved
   async function submit(e: FormEvent) {
     e.preventDefault();
     const defaultPrice = parsePounds(price);
-    const minPrice = parsePounds(min);
-    const problem = pricesProblem(defaultPrice, minPrice);
+    const problem = priceProblem(defaultPrice);
     if (problem) return setNotice({ kind: 'bad', text: problem });
     const why = reason === OTHER_REASON ? otherReason.trim() : reason;
     if (!why) return setNotice({ kind: 'bad', text: 'اكتب سبب التغيير.' });
@@ -220,9 +218,9 @@ function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved
     setBusy(true);
     setNotice(null);
     try {
-      await api(`/api/products/${product.id}/price`, { method: 'POST', body: { defaultPrice, minPrice, reason: why } });
+      await api(`/api/products/${product.id}/price`, { method: 'POST', body: { defaultPrice, reason: why } });
       setNotice({ kind: 'ok', text: 'السعر الجديد اتحفظ.' });
-      clearForm(pricesNow(defaultPrice!, minPrice!)); // the new prices are now the form's starting point
+      clearForm(priceNow(defaultPrice!)); // the new price is now the form's starting point
       onSaved();
     } catch (err) {
       setNotice({ kind: 'bad', text: errorText(err) });
@@ -233,20 +231,11 @@ function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved
   return (
     <form className="card stack tight" onSubmit={submit}>
       <h2>غيّر سعر البيع</h2>
-      <div className="grid g2">
-        <div className="field">
-          <label htmlFor="np">سعر البيع الجديد</label>
-          <div className="with-unit">
-            <input className="input tnum" id="np" inputMode="decimal" value={price} onChange={(e) => set({ price: e.target.value })} required />
-            <span className="unit">ج.م.</span>
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="nm">أقل سعر</label>
-          <div className="with-unit">
-            <input className="input tnum" id="nm" inputMode="decimal" value={min} onChange={(e) => set({ min: e.target.value })} required />
-            <span className="unit">ج.م.</span>
-          </div>
+      <div className="field">
+        <label htmlFor="np">سعر البيع الجديد</label>
+        <div className="with-unit">
+          <input className="input tnum" id="np" inputMode="decimal" value={price} onChange={(e) => set({ price: e.target.value })} required />
+          <span className="unit">ج.م.</span>
         </div>
       </div>
       <div className="field">
@@ -265,7 +254,7 @@ function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved
       )}
       <NoticeBox notice={notice} />
       <button className="btn btn-primary btn-block" type="submit" disabled={busy}>احفظ السعر الجديد</button>
-      {(price !== formatAmount(product.defaultPrice) || min !== formatAmount(product.minPrice) || otherReason) && (
+      {(price !== formatAmount(product.defaultPrice) || otherReason) && (
         <button
           className="btn btn-ghost btn-block"
           type="button"
@@ -282,7 +271,7 @@ function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved
   );
 }
 
-/** Selling price (solid), minimum price (dashed) and cost (dark) as steps over time, from the first price to today. Plain SVG. */
+/** Selling price (red) and cost (dark) as steps over time, from the first price to today. Plain SVG. */
 function PriceChart({ sell, cost }: { sell: PriceChange[]; cost: PriceChange[] }) {
   const W = 640, H = 262, left = 60, right = 620, top = 20, bottom = 220;
   const time = (r: PriceChange) => new Date(r.createdAt).getTime();
@@ -292,7 +281,7 @@ function PriceChart({ sell, cost }: { sell: PriceChange[]; cost: PriceChange[] }
   const x = (t: number) => (end === start ? left : left + ((t - start) / (end - start)) * (right - left));
 
   // Y axis in whole pounds, with a "nice" step.
-  const values = [...sell.flatMap((r) => [r.price, r.minPrice ?? r.price]), ...cost.map((r) => r.price)].map((p) => p / 100);
+  const values = [...sell, ...cost].map((r) => r.price / 100);
   const rawLo = Math.min(...values), rawHi = Math.max(...values);
   const span = Math.max(rawHi - rawLo, rawHi * 0.1, 1);
   const magnitude = 10 ** Math.floor(Math.log10(span / 4));
@@ -320,7 +309,7 @@ function PriceChart({ sell, cost }: { sell: PriceChange[]; cost: PriceChange[] }
       );
     });
   const summary = [
-    ...sell.map((r) => `سعر البيع ${dayMonth(r.createdAt)}: ${fmt(r.price / 100)}، أقل سعر ${r.minPrice === null ? '—' : fmt(r.minPrice / 100)}`),
+    ...sell.map((r) => `سعر البيع ${dayMonth(r.createdAt)}: ${fmt(r.price / 100)}`),
     ...cost.map((r) => `سعر الشراء ${dayMonth(r.createdAt)}: ${fmt(r.price / 100)}`),
   ].join(' · ');
 
@@ -342,7 +331,6 @@ function PriceChart({ sell, cost }: { sell: PriceChange[]; cost: PriceChange[] }
             <text x={left} y={H - 16} textAnchor="start">{dayMonth(new Date(start))}</text>
             {end !== start && <text x={right} y={H - 16} textAnchor="end">{dayMonth(new Date(end))}</text>}
           </g>
-          {sell.length > 0 && <path d={steps(sell, (r) => r.minPrice ?? r.price)} stroke="#C8431F" strokeWidth="2" strokeDasharray="6 5" fill="none" opacity=".55" />}
           {sell.length > 0 && <path d={steps(sell, (r) => r.price)} stroke="#C8431F" strokeWidth="3.5" fill="none" strokeLinejoin="round" />}
           {cost.length > 0 && <path d={steps(cost, (r) => r.price)} stroke="#2B1A2F" strokeWidth="3.5" fill="none" strokeLinejoin="round" />}
           <g fontWeight="700">
@@ -353,7 +341,6 @@ function PriceChart({ sell, cost }: { sell: PriceChange[]; cost: PriceChange[] }
       </div>
       <div className="row" style={{ gap: 16, marginTop: 8, fontSize: 13 }}>
         <span className="row" style={{ gap: 6 }}><span style={{ width: 20, height: 4, background: 'var(--tomato)', borderRadius: 2 }} />سعر البيع</span>
-        <span className="row" style={{ gap: 6 }}><span style={{ width: 20, height: 0, borderTop: '2px dashed var(--tomato)', opacity: 0.6 }} />أقل سعر</span>
         {cost.length > 0 && <span className="row" style={{ gap: 6 }}><span style={{ width: 20, height: 4, background: 'var(--aub)', borderRadius: 2 }} />سعر الشراء</span>}
       </div>
     </>

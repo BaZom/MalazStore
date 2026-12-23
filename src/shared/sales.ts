@@ -35,9 +35,9 @@ export type SaleLineView = {
   category: string | null;
   qty: number;
   unitPrice: number; // the agreed price
-  minPrice: number; // the minimum the device showed
+  listPrice: number; // the selling price in force at the sale time (set by the server)
   onHand: number; // the product's stock now
-  belowMinPrice: boolean;
+  belowListPrice: boolean; // sold below that price (flag, never a block)
   stockWentNegative: boolean;
   unitCost?: number; // costs
 };
@@ -64,7 +64,7 @@ export type DrawerNumbers = {
   cashSales: number;
   saleCount: number;
   cashRefunds: number; // 0 until returns (block 05)
-  cashOut: number; // purchases paid from the drawer that day, not cancelled
+  cashOut: number; // paid from the drawer that day: purchases (what was paid then, cancelled ones too) + supplier payments
   expected: number | null; // opening float + sales − refunds − out; null while the opening float is unknown
 };
 

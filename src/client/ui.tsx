@@ -43,10 +43,10 @@ export function timeWhen(iso: string): string {
 export const priceWhen = (p: Pick<SupplierPrice, 'at' | 'source' | 'purchaseNumber'>) =>
   `${dayMonth(p.at)}، ${p.source === 'opening' ? 'رصيد افتتاحي' : purchaseNumber(p.purchaseNumber ?? 0)}`;
 
-/** Second name · category · first barcode, as under a product name in the mockups. */
+/** Second name · category · the shop barcode, as under a product name in the mockups. */
 export function productMeta(p: Product): ReactNode {
   const parts: ReactNode[] = [p.altName, p.category].filter(Boolean);
-  if (p.barcodes[0]) parts.push(<span key="bc" className="ltr">{p.barcodes[0]}</span>);
+  if (p.barcode) parts.push(<span key="bc" className="ltr">{p.barcode}</span>);
   return parts.map((part, i) => (
     <span key={i}>
       {i > 0 && ' · '}

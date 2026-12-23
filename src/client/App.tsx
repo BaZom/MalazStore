@@ -12,6 +12,7 @@ import { Products } from './pages/Products.tsx';
 import { ProductPage } from './pages/Product.tsx';
 import { ProductForm } from './pages/ProductForm.tsx';
 import { PriceHistory } from './pages/PriceHistory.tsx';
+import { Stickers } from './pages/Stickers.tsx';
 import { Scan } from './pages/Scan.tsx';
 import { Purchase } from './pages/Purchase.tsx';
 import { PurchaseDone } from './pages/PurchaseDone.tsx';
@@ -176,6 +177,7 @@ function Page({ path, me }: { path: string; me: Me }) {
       return <Message title="المنتجات" text="مش مسموحلك تضيف أو تعدّل منتجات. كلّم صاحب المحل." />;
     }
     if (product.kind === 'new') return <ProductForm me={me} />;
+    if (product.kind === 'stickers') return <Stickers />;
     if (product.kind === 'edit') return <ProductForm me={me} id={product.id} />;
     if (product.kind === 'history') return <PriceHistory me={me} id={product.id} />;
     return <ProductPage me={me} id={product.id} />;

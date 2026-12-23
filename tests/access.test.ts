@@ -221,7 +221,7 @@ describe('costs', () => {
     const forAhmed = hideCosts(ahmed, product!);
     expect(forAhmed).not.toHaveProperty('avgCost');
     expect(forAhmed).not.toHaveProperty('lastCost');
-    expect(forAhmed).toMatchObject({ name: 'Oral-B iO9', defaultPrice: 120_000, minPrice: 105_000 });
+    expect(forAhmed).toMatchObject({ name: 'Oral-B iO9', defaultPrice: 120_000 });
 
     expect(hideCosts(owner, product!)).toHaveProperty('avgCost');
     expect(hideCosts({ ...ahmed, permissions: { ...ahmed.permissions, viewCosts: true } }, product!)).toHaveProperty('avgCost');

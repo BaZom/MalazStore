@@ -268,3 +268,17 @@ table.t{width:100%;border-collapse:collapse;font-size:15px}
 .login-form{display:grid;place-items:center;padding:28px 18px}
 .login-card{width:100%;max-width:400px;display:flex;flex-direction:column;gap:18px}
 
+
+/* ---------- barcode stickers (owner adjustments 2026-12-23; not in the mockups) ---------- */
+.sticker-sheet{display:flex;flex-wrap:wrap;gap:3mm;direction:ltr}
+.sticker{width:50mm;height:30mm;padding:2mm 3mm 1.5mm;background:#fff;border:1px dashed var(--line);border-radius:2mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
+.sticker-name{direction:rtl;font-size:9pt;font-weight:700;line-height:1.2;text-align:center;color:#000;max-height:2.4em;overflow:hidden;width:100%}
+.sticker .ean13{width:100%;height:auto;max-height:20mm;display:block}
+@media print{
+  @page{margin:5mm}
+  body{background:#fff}
+  .sidebar,.topbar,.bottom-nav,.no-print{display:none!important}
+  .app,.main{display:block;min-height:0}
+  .page,.page.narrow-page{max-width:none;margin:0;padding:0}
+  .sticker{border-color:transparent}
+}

@@ -6,14 +6,13 @@ export type Product = {
   name: string;
   altName: string | null;
   category: string | null;
-  defaultPrice: number; // piasters
-  minPrice: number; // piasters
+  defaultPrice: number; // the selling price, piasters: the reference for every sale (no minimum price since 2026-12-23)
   onHand: number; // pieces in the shop (cache of stock_movements); may be below 0 once selling starts
   avgCost?: number;
   lastCost?: number | null;
   lastSupplierId?: string | null;
   lastSupplierName?: string | null;
-  barcodes: string[];
+  barcode: string | null; // the shop's own EAN-13, made by the app (always set; null only if something went wrong)
 };
 
 /** One row of a product's price history (owner only). */
@@ -21,7 +20,6 @@ export type PriceChange = {
   id: string;
   kind: 'cost' | 'sell';
   price: number;
-  minPrice: number | null;
   supplierId: string | null;
   supplierName: string | null;
   source: 'opening' | 'purchase' | 'manual'; // 'opening': old opening-stock rows (screen removed) and seed selling prices
@@ -56,7 +54,7 @@ export function normalizeText(text: string): string {
     .trim();
 }
 
-/** A barcode as typed or scanned: trimmed, Arabic digits turned into 0-9. */
+/** A barcode as typed or scanned (to look it up): trimmed, Arabic digits turned into 0-9. */
 export function cleanBarcode(input: string): string {
   return input.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 }
@@ -66,22 +64,18 @@ export function isValidBarcode(barcode: string): boolean {
   return /^[\x21-\x7E]{1,64}$/.test(barcode);
 }
 
-/** Search rule: the typed text is part of the name or second name, or equals one of the barcodes exactly. */
-export function matchesSearch(product: Pick<Product, 'name' | 'altName' | 'barcodes'>, query: string): boolean {
+/** Search rule: the typed text is part of the name or second name, or equals the barcode exactly. */
+export function matchesSearch(product: Pick<Product, 'name' | 'altName' | 'barcode'>, query: string): boolean {
   const q = normalizeText(query);
   if (!q) return true;
   if (normalizeText(product.name).includes(q)) return true;
   if (product.altName && normalizeText(product.altName).includes(q)) return true;
-  const code = cleanBarcode(query);
-  return product.barcodes.includes(code);
+  return product.barcode !== null && product.barcode === cleanBarcode(query);
 }
 
-/** Selling + minimum price rule (owner decision 5). Returns an Arabic message, or null if fine. */
-export function pricesProblem(defaultPrice: unknown, minPrice: unknown): string | null {
-  const whole = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n <= MAX_PIASTERS;
-  if (!whole(defaultPrice) || defaultPrice <= 0) return 'اكتب سعر البيع (أكبر من صفر).';
-  if (!whole(minPrice) || minPrice < 0) return 'اكتب أقل سعر للبيع (صفر أو أكتر).';
-  if (minPrice > defaultPrice) return 'أقل سعر لازم يكون أقل من سعر البيع أو قده.';
+/** Selling price rule (owner decision 5; no minimum price since 2026-12-23). Returns an Arabic message, or null if fine. */
+export function priceProblem(defaultPrice: unknown): string | null {
+  if (typeof defaultPrice !== 'number' || !Number.isSafeInteger(defaultPrice) || defaultPrice <= 0 || defaultPrice > MAX_PIASTERS) return 'اكتب سعر البيع (أكبر من صفر).';
   return null;
 }
 

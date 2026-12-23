@@ -1,16 +1,17 @@
-// mockups/product.html — stock, prices, barcodes, the latest stock movements (quantities only), "اشتري منه",
-// "بيع", where we bought it (users who see costs) and (owner) the latest price changes. The product's full
-// history arrives with block 05.
-import { useEffect, useState, type FormEvent } from 'react';
+// mockups/product.html — stock, prices, the shop barcode with "اطبع الباركود", the latest stock movements
+// (quantities only), "اشتري منه", "بيع", where we bought it (users who see costs) and (owner) the latest price
+// changes. The product's full history arrives with block 05.
+import { useEffect, useState } from 'react';
 import { formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
 import { pieces } from '../../shared/plural.ts';
-import { cleanBarcode, isValidBarcode, thumbText, type PriceChange, type Product } from '../../shared/products.ts';
+import { thumbText, type PriceChange, type Product } from '../../shared/products.ts';
 import { purchaseNumber, saleNumber } from '../../shared/stock.ts';
 import type { ProductMovement, SupplierPrice } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
 import { Icon, type IconName } from '../Icon.tsx';
-import { count, dayMonth, errorText, NoticeBox, priceWhen, productMeta, StockBadge, supplierInitials, type Notice } from '../ui.tsx';
+import { count, dayMonth, errorText, NoticeBox, priceWhen, productMeta, StockBadge, supplierInitials } from '../ui.tsx';
+import { stickersPath } from './Stickers.tsx';
 
 type Detail = { product: Product; movements: ProductMovement[]; supplierPrices?: SupplierPrice[]; history?: PriceChange[] };
 
@@ -25,7 +26,6 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
   if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
   if (!detail) return null;
   const { product, history, movements, supplierPrices } = detail;
-  const setProduct = (p: Product) => setDetail((d) => d && { ...d, product: p });
 
   return (
     <div className="stack">
@@ -87,7 +87,7 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
             </section>
           )}
           {supplierPrices && <BoughtFrom me={me} prices={supplierPrices} />}
-          <Barcodes me={me} product={product} onChange={setProduct} />
+          <Barcode product={product} />
         </aside>
       </div>
     </div>
@@ -99,8 +99,7 @@ function Prices({ product }: { product: Product }) {
   return (
     <section className="card">
       <h2 style={{ marginBottom: 6 }}>الأسعار</h2>
-      <div className="kv"><span className="k">سعر البيع المعتاد</span><span className="v">{formatMoney(product.defaultPrice)}</span></div>
-      <div className="kv"><span className="k">أقل سعر للبيع</span><span className="v">{formatMoney(product.minPrice)}</span></div>
+      <div className="kv"><span className="k">سعر البيع</span><span className="v">{formatMoney(product.defaultPrice)}</span></div>
       {costs && product.lastCost != null && (
         <>
           <div className="kv"><span className="k">آخر سعر شراء</span><span className="v">{formatMoney(product.lastCost)}</span></div>
@@ -108,7 +107,7 @@ function Prices({ product }: { product: Product }) {
         </>
       )}
       <p className="small muted" style={{ marginTop: 8 }}>
-        أقل سعر مش بيمنع البيع: لو حد باع أقل منه، البيعة بتتسجل وبيوصل تنبيه لصاحب المحل.
+        سعر البيع هو المرجع: لو حد باع أقل منه، البيعة بتتسجل وبيوصل تنبيه لصاحب المحل.
         {costs && ' التكلفة وسعر الشراء بيظهروا لصاحب المحل بس.'}
       </p>
     </section>
@@ -136,7 +135,6 @@ function HistoryCard({ product, history }: { product: Product; history: PriceCha
                 <div className="bold">{h.kind === 'cost' ? 'سعر الشراء' : 'سعر البيع'} {formatMoney(h.price)}</div>
                 <div className="small muted">
                   {dayMonth(h.createdAt)}
-                  {h.kind === 'sell' && h.minPrice !== null && ` · أقل سعر ${formatMoney(h.minPrice)}`}
                   {h.supplierName && ` · من ${h.supplierName}`}
                   {h.reason && ` · ${h.reason}`}
                 </div>
@@ -239,68 +237,23 @@ function BoughtFrom({ me, prices }: { me: Me; prices: SupplierPrice[] }) {
   );
 }
 
-function Barcodes({ me, product, onChange }: { me: Me; product: Product; onChange: (p: Product) => void }) {
-  const [code, setCode] = useState('');
-  const [notice, setNotice] = useState<Notice>(null);
-  const [busy, setBusy] = useState(false);
-  const mayAdd = can(me, 'addProducts');
-  const mayRemove = me.role === 'owner';
-
-  async function send(method: 'POST' | 'DELETE', barcode: string, done: string) {
-    setBusy(true);
-    setNotice(null);
-    try {
-      const r = await api<{ product: Product }>(`/api/products/${product.id}/barcodes`, { method, body: { barcode } });
-      onChange(r.product);
-      setNotice({ kind: 'ok', text: done });
-      if (method === 'POST') setCode('');
-    } catch (err) {
-      setNotice({ kind: 'bad', text: errorText(err) });
-    }
-    setBusy(false);
-  }
-
-  function add(e: FormEvent) {
-    e.preventDefault();
-    const barcode = cleanBarcode(code);
-    if (!isValidBarcode(barcode)) return setNotice({ kind: 'bad', text: 'اكتب الباركود: أرقام أو حروف إنجليزي من غير مسافات.' });
-    void send('POST', barcode, 'الباركود اتضاف.');
-  }
-
-  function remove(barcode: string) {
-    if (!window.confirm(`تشيل الباركود ${barcode} من المنتج ده؟`)) return;
-    void send('DELETE', barcode, 'الباركود اتشال.');
-  }
-
+/** The shop's own barcode (made by the app, never changed) and "اطبع الباركود" (anyone who sees products). */
+function Barcode({ product }: { product: Product }) {
   return (
     <section className="card">
       <h2 style={{ marginBottom: 6 }}>الباركود</h2>
-      {product.barcodes.length === 0 ? (
-        <p className="small muted">المنتج ده لسه من غير باركود.</p>
+      {product.barcode ? (
+        <>
+          <div className="kv"><span className="k">باركود المحل</span><span className="v ltr">{product.barcode}</span></div>
+          <a className="btn btn-outline btn-block" style={{ marginTop: 12 }} href={stickersPath([product.id])}>
+            <Icon name="barcode" />
+            اطبع الباركود
+          </a>
+          <p className="small muted" style={{ marginTop: 8 }}>السيستم عمله للمنتج ده ومش بيتغير. اطبعه والزقه على المنتج.</p>
+        </>
       ) : (
-        product.barcodes.map((b) => (
-          <div className="kv" key={b}>
-            <span className="ltr bold">{b}</span>
-            {mayRemove && (
-              <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => remove(b)} aria-label={`شيل الباركود ${b}`}>
-                <Icon name="x" size={16} />
-                شيل
-              </button>
-            )}
-          </div>
-        ))
+        <p className="small muted">المنتج ده لسه من غير باركود.</p>
       )}
-      {mayAdd && (
-        <form className="stack tight" style={{ marginTop: 12 }} onSubmit={add}>
-          <label className="label" htmlFor="new-barcode">ضيف باركود تاني</label>
-          <div className="searchbar">
-            <input className="input" id="new-barcode" inputMode="numeric" dir="ltr" style={{ textAlign: 'right' }} value={code} onChange={(e) => setCode(e.target.value)} placeholder="4210201437963" />
-            <button className="btn btn-outline" type="submit" disabled={busy}>ضيف</button>
-          </div>
-          <span className="hint">نفس المنتج ممكن يكون ليه أكتر من باركود (كل مورّد وباركوده).</span>
-        </form>
-      )}
-      {notice && <div style={{ marginTop: 10 }}><NoticeBox notice={notice} /></div>}
     </section>
   );
 }

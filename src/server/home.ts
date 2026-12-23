@@ -69,7 +69,7 @@ export function homeRoutes(db: Db) {
       .limit(LAST_OPERATIONS);
     const saleRows = recentSales.length
       ? await db
-          .select({ saleId: saleLines.saleId, name: products.name, qty: saleLines.qty, flagged: sql<boolean>`${saleLines.belowMinPrice} or ${saleLines.stockWentNegative}` })
+          .select({ saleId: saleLines.saleId, name: products.name, qty: saleLines.qty, flagged: sql<boolean>`${saleLines.belowListPrice} or ${saleLines.stockWentNegative}` })
           .from(saleLines)
           .innerJoin(products, eq(products.id, saleLines.productId))
           .where(inArray(saleLines.saleId, recentSales.map((s) => s.id)))

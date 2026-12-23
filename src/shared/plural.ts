@@ -91,3 +91,17 @@ export function salesCount(n: number): string {
       return `${n} بيعة`;
   }
 }
+
+/** Number of barcode stickers: ملصق واحد، ملصقين، 3 ملصقات، 11 ملصق. */
+export function stickerCount(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'ملصق واحد';
+    case 'two':
+      return 'ملصقين';
+    case 'few':
+      return `${n} ملصقات`;
+    default:
+      return `${n} ملصق`;
+  }
+}

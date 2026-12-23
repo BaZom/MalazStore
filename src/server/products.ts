@@ -1,48 +1,35 @@
 // Block 02: the product catalog. Prices are never overwritten: a change adds a price_history row.
 // Employees never get costs or the supplier (hideCosts) nor the price history (owner only).
 // Block 03 adds stock (on_hand, movements) for everyone and the supplier prices for users who see costs.
+// Owner adjustments 2026-12-23: every product gets one shop barcode, made here in the same transaction as the
+// product (no typed, factory or extra barcodes); there is no minimum price, the selling price is the reference.
 import { Hono, type Context } from 'hono';
 import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
 import { priceHistory, productBarcodes, products, purchaseLines, purchases, suppliers, users } from './db/schema.ts';
 import { fail, requireOwner, requirePermission, type AppEnv } from './auth.ts';
 import { hideCosts } from './costs.ts';
-import { isUniqueViolation, optionalText, readBody, type Tx } from './body.ts';
+import { optionalText, readBody, type Tx } from './body.ts';
 import { can, type Me } from '../shared/permissions.ts';
 import { costEvents, productMovements, supplierPrices } from './ledger.ts';
-import {
-  CATEGORY_MAX,
-  cleanBarcode,
-  isValidBarcode,
-  NAME_MAX,
-  normalizeText,
-  pricesProblem,
-  REASON_MAX,
-  type PriceChange,
-  type Product,
-} from '../shared/products.ts';
+import { shopBarcode } from '../shared/barcode.ts';
+import { CATEGORY_MAX, cleanBarcode, isValidBarcode, NAME_MAX, normalizeText, priceProblem, REASON_MAX, type PriceChange, type Product } from '../shared/products.ts';
 
-const MAX_BARCODES = 20;
 const NEW_PRODUCT_REASON = 'منتج جديد';
 
-/** One barcode as sent, or null when it isn't a valid one. */
+/** A scanned or typed barcode to look up, or null when it can't be one. */
 function readBarcode(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const code = cleanBarcode(value);
   return isValidBarcode(code) ? code : null;
 }
 
-/** A list of barcodes (duplicates dropped), or null when one of them isn't valid. */
-function readBarcodes(value: unknown): string[] | null {
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value) || value.length > MAX_BARCODES) return null;
-  const codes: string[] = [];
-  for (const v of value) {
-    const code = readBarcode(v);
-    if (!code) return null;
-    if (!codes.includes(code)) codes.push(code);
-  }
-  return codes;
+/** Gives a new product its shop barcode (the next number of shop_barcode_seq), inside the product's transaction. */
+export async function addShopBarcode(tx: Tx | Db, productId: string, userId: string): Promise<string> {
+  const result = await tx.execute<{ n: string }>(sql`select nextval('shop_barcode_seq')::text as n`);
+  const barcode = shopBarcode(Number(result.rows[0]!.n));
+  await tx.insert(productBarcodes).values({ barcode, productId, createdBy: userId });
+  return barcode;
 }
 
 const badBody = (c: Context) => fail(c, 400, 'invalid_body', 'البيانات مش مظبوطة.');
@@ -58,34 +45,27 @@ const productColumns = {
   altName: products.altName,
   category: products.category,
   defaultPrice: products.defaultPrice,
-  minPrice: products.minPrice,
   onHand: products.onHand,
   avgCost: products.avgCost,
   lastCost: products.lastCost,
   lastSupplierId: products.lastSupplierId,
   lastSupplierName: suppliers.name,
+  barcode: productBarcodes.barcode,
 };
 
 export function productRoutes(db: Db) {
   const app = new Hono<AppEnv>();
 
-  /** Products (all, or the given ids) with their barcodes, ordered by name. */
+  /** Products (all, or the given ids) with their shop barcode, ordered by name. */
   async function loadProducts(ids?: string[]): Promise<Product[]> {
     if (ids && ids.length === 0) return [];
-    const rows = await db
+    return db
       .select(productColumns)
       .from(products)
       .leftJoin(suppliers, eq(suppliers.id, products.lastSupplierId))
+      .leftJoin(productBarcodes, eq(productBarcodes.productId, products.id))
       .where(ids ? inArray(products.id, ids) : undefined)
       .orderBy(asc(sql`lower(${products.name})`));
-    const codes = await db
-      .select({ barcode: productBarcodes.barcode, productId: productBarcodes.productId })
-      .from(productBarcodes)
-      .where(ids ? inArray(productBarcodes.productId, ids) : undefined)
-      .orderBy(asc(productBarcodes.createdAt));
-    const byProduct = new Map<string, string[]>();
-    for (const { barcode, productId } of codes) byProduct.set(productId, [...(byProduct.get(productId) ?? []), barcode]);
-    return rows.map((r) => ({ ...r, barcodes: byProduct.get(r.id) ?? [] }));
   }
 
   async function loadProduct(id: string): Promise<Product | undefined> {
@@ -94,19 +74,6 @@ export function productRoutes(db: Db) {
   }
 
   const view = (user: Me, p: Product) => hideCosts(user, p);
-
-  /** The product a barcode already belongs to, if any. */
-  async function barcodeOwner(codes: string[], exceptProductId?: string): Promise<Product | undefined> {
-    if (codes.length === 0) return undefined;
-    const rows = await db.select({ productId: productBarcodes.productId }).from(productBarcodes).where(inArray(productBarcodes.barcode, codes));
-    const other = rows.find((r) => r.productId !== exceptProductId);
-    return other && loadProduct(other.productId);
-  }
-
-  function barcodeTaken(c: Context<AppEnv>, owner: Product) {
-    const message = `الباركود ده متسجل بالظبط على "${owner.name}". مينفعش منتجين بنفس الباركود. لو ده منتج مختلف فعلاً، شيل الباركود أو صححه.`;
-    return c.json({ error: 'barcode_taken', message, product: view(c.get('user'), owner) }, 409);
-  }
 
   /** Owner decision 8: products whose name or second name is the same as this name after normalising. */
   async function similarTo(name: string, exceptProductId?: string): Promise<Product[]> {
@@ -129,8 +96,8 @@ export function productRoutes(db: Db) {
     );
   }
 
-  async function addSellPrice(tx: Tx | Db, productId: string, price: number, minPrice: number, reason: string, userId: string) {
-    await tx.insert(priceHistory).values({ productId, kind: 'sell', price, minPrice, source: 'manual', reason, createdBy: userId });
+  async function addSellPrice(tx: Tx | Db, productId: string, price: number, reason: string, userId: string) {
+    await tx.insert(priceHistory).values({ productId, kind: 'sell', price, source: 'manual', reason, createdBy: userId });
   }
 
   // The whole list, for searching on the device.
@@ -145,7 +112,7 @@ export function productRoutes(db: Db) {
     return c.json({ categories: rows.map((r) => r.category!) });
   });
 
-  // Scan screen: exact barcode → product. Never looked up outside the shop.
+  // Scan screen: exact barcode → product. Never looked up outside the shop; an unknown code is not used.
   app.get('/lookup', async (c) => {
     const code = readBarcode(c.req.query('barcode') ?? '');
     if (!code) return badBarcode(c);
@@ -170,7 +137,6 @@ export function productRoutes(db: Db) {
         id: priceHistory.id,
         kind: priceHistory.kind,
         price: priceHistory.price,
-        minPrice: priceHistory.minPrice,
         supplierId: priceHistory.supplierId,
         supplierName: suppliers.name,
         source: priceHistory.source,
@@ -198,7 +164,7 @@ export function productRoutes(db: Db) {
     return c.json({ product: view(user, product), movements, ...costs, history });
   });
 
-  // New product: starts at 0 stock and no cost; its first selling price goes into the history.
+  // New product: starts at 0 stock and no cost, gets its shop barcode; its first selling price goes into the history.
   app.post('/', requirePermission('addProducts'), async (c) => {
     const user = c.get('user');
     const body = await readBody(c);
@@ -210,35 +176,22 @@ export function productRoutes(db: Db) {
     if (altName === 'invalid') return badAltName(c);
     const category = optionalText(body.category, CATEGORY_MAX);
     if (category === 'invalid') return badCategory(c);
-    const problem = pricesProblem(body.defaultPrice, body.minPrice);
+    const problem = priceProblem(body.defaultPrice);
     if (problem) return fail(c, 400, 'invalid_prices', problem);
     const defaultPrice = body.defaultPrice as number;
-    const minPrice = body.minPrice as number;
-    const barcodes = readBarcodes(body.barcodes);
-    if (!barcodes) return badBarcode(c);
 
-    // An exact barcode is refused; a similar name only warns until the user confirms.
-    const owner = await barcodeOwner(barcodes);
-    if (owner) return barcodeTaken(c, owner);
+    // A similar name only warns until the user confirms.
     if (body.confirmSimilar !== true) {
       const similar = await similarTo(name);
       if (similar.length > 0) return similarFound(c, similar);
     }
 
-    let id: string;
-    try {
-      id = await db.transaction(async (tx) => {
-        const [created] = await tx.insert(products).values({ name, altName, category, defaultPrice, minPrice }).returning({ id: products.id });
-        if (barcodes.length > 0) await tx.insert(productBarcodes).values(barcodes.map((barcode) => ({ barcode, productId: created!.id, createdBy: user.id })));
-        await addSellPrice(tx, created!.id, defaultPrice, minPrice, NEW_PRODUCT_REASON, user.id);
-        return created!.id;
-      });
-    } catch (e) {
-      // Someone saved the same barcode a moment ago.
-      const taken = isUniqueViolation(e) && (await barcodeOwner(barcodes));
-      if (taken) return barcodeTaken(c, taken);
-      throw e;
-    }
+    const id = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(products).values({ name, altName, category, defaultPrice }).returning({ id: products.id });
+      await addShopBarcode(tx, created!.id, user.id);
+      await addSellPrice(tx, created!.id, defaultPrice, NEW_PRODUCT_REASON, user.id);
+      return created!.id;
+    });
     return c.json({ product: view(user, (await loadProduct(id))!) }, 201);
   });
 
@@ -249,7 +202,7 @@ export function productRoutes(db: Db) {
     if (!product) return notFound(c);
     const body = await readBody(c);
     if (!body) return badBody(c);
-    if ('defaultPrice' in body || 'minPrice' in body) {
+    if ('defaultPrice' in body) {
       return fail(c, 400, 'prices_not_here', 'الأسعار مش بتتغير من هنا. صاحب المحل بيغيّرها من صفحة تاريخ الأسعار مع السبب.');
     }
 
@@ -279,61 +232,23 @@ export function productRoutes(db: Db) {
     return c.json({ product: view(user, (await loadProduct(product.id))!) });
   });
 
-  // Another barcode for this product (suppliers differ). One barcode never belongs to two products.
-  app.post('/:id/barcodes', requirePermission('addProducts'), async (c) => {
-    const user = c.get('user');
-    const product = await loadProduct(c.req.param('id'));
-    if (!product) return notFound(c);
-    const body = await readBody(c);
-    const barcode = readBarcode(body?.barcode);
-    if (!barcode) return badBarcode(c);
-
-    if (!product.barcodes.includes(barcode)) {
-      const owner = await barcodeOwner([barcode], product.id);
-      if (owner) return barcodeTaken(c, owner);
-      try {
-        await db.insert(productBarcodes).values({ barcode, productId: product.id, createdBy: user.id });
-      } catch (e) {
-        const taken = isUniqueViolation(e) && (await barcodeOwner([barcode], product.id));
-        if (taken) return barcodeTaken(c, taken);
-        if (!isUniqueViolation(e)) throw e; // added to this same product a moment ago: fine
-      }
-    }
-    return c.json({ product: view(user, (await loadProduct(product.id))!) });
-  });
-
-  // Owner decision 7: only the owner removes a barcode.
-  app.delete('/:id/barcodes', requireOwner, async (c) => {
-    const user = c.get('user');
-    const product = await loadProduct(c.req.param('id'));
-    if (!product) return notFound(c);
-    const body = await readBody(c);
-    const barcode = readBarcode(body?.barcode);
-    if (!barcode || !product.barcodes.includes(barcode)) return fail(c, 404, 'barcode_not_found', 'الباركود ده مش على المنتج ده.');
-    await db.delete(productBarcodes).where(and(eq(productBarcodes.barcode, barcode), eq(productBarcodes.productId, product.id)));
-    return c.json({ product: view(user, (await loadProduct(product.id))!) });
-  });
-
-  // Owner only: new selling + minimum price with a reason. The old history rows stay as they are.
+  // Owner only: a new selling price with a reason. The old history rows stay as they are.
   app.post('/:id/price', requireOwner, async (c) => {
     const user = c.get('user');
     const product = await loadProduct(c.req.param('id'));
     if (!product) return notFound(c);
     const body = await readBody(c);
     if (!body) return badBody(c);
-    const problem = pricesProblem(body.defaultPrice, body.minPrice);
+    const problem = priceProblem(body.defaultPrice);
     if (problem) return fail(c, 400, 'invalid_prices', problem);
     const reason = optionalText(body.reason, REASON_MAX);
     if (!reason || reason === 'invalid') return fail(c, 400, 'missing_reason', `اكتب سبب التغيير (لحد ${REASON_MAX} حرف).`);
     const defaultPrice = body.defaultPrice as number;
-    const minPrice = body.minPrice as number;
-    if (defaultPrice === product.defaultPrice && minPrice === product.minPrice) {
-      return fail(c, 400, 'same_prices', 'ده نفس السعر الحالي. غيّر سعر البيع أو أقل سعر الأول.');
-    }
+    if (defaultPrice === product.defaultPrice) return fail(c, 400, 'same_prices', 'ده نفس السعر الحالي. اكتب سعر البيع الجديد.');
 
     await db.transaction(async (tx) => {
-      await tx.update(products).set({ defaultPrice, minPrice }).where(eq(products.id, product.id));
-      await addSellPrice(tx, product.id, defaultPrice, minPrice, reason, user.id);
+      await tx.update(products).set({ defaultPrice }).where(eq(products.id, product.id));
+      await addSellPrice(tx, product.id, defaultPrice, reason, user.id);
     });
     return c.json({ product: view(user, (await loadProduct(product.id))!) });
   });

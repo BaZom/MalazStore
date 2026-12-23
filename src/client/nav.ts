@@ -71,11 +71,12 @@ export function mayOpen(path: string, me: Me): boolean {
   return path === '/scan' || path === '/more' || sideNav(me).some((s) => s !== 'sep' && s.path === path);
 }
 
-/** Product screens under /products: new, a product, its edit form, its price history. */
-export type ProductRoute = { kind: 'new' } | { kind: 'detail' | 'edit' | 'history'; id: string };
+/** Product screens under /products: new, barcode stickers, a product, its edit form, its price history. */
+export type ProductRoute = { kind: 'new' } | { kind: 'stickers' } | { kind: 'detail' | 'edit' | 'history'; id: string };
 
 export function productRoute(path: string): ProductRoute | null {
   if (path === '/products/new') return { kind: 'new' };
+  if (path === '/products/stickers') return { kind: 'stickers' };
   const m = /^\/products\/([0-9a-f-]{36})(?:\/(edit|history))?$/i.exec(path);
   if (!m) return null;
   return { kind: (m[2] as 'edit' | 'history' | undefined) ?? 'detail', id: m[1]! };
@@ -101,9 +102,9 @@ export function navPath(path: string): string {
 
 /** Where the topbar's back arrow goes (mockups: data-back), or null for top-level screens. */
 export function backPath(path: string): string | null {
-  if (path === '/scan' || path === '/products/new') return '/products';
+  if (path === '/scan' || path === '/products/new' || path === '/products/stickers') return '/products';
   const r = productRoute(path);
-  if (!r || r.kind === 'new') return null;
+  if (!r || r.kind === 'new' || r.kind === 'stickers') return null;
   return r.kind === 'detail' ? '/products' : `/products/${r.id}`;
 }
 

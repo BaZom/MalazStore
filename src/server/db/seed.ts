@@ -4,7 +4,8 @@
 import { hash } from '@node-rs/argon2';
 import { count } from 'drizzle-orm';
 import { createDb, type Db } from './client.ts';
-import { priceHistory, productBarcodes, products, suppliers, users } from './schema.ts';
+import { priceHistory, products, suppliers, users } from './schema.ts';
+import { addShopBarcode } from '../products.ts';
 
 export const SEED = {
   users: [
@@ -16,11 +17,12 @@ export const SEED = {
     { name: 'النيل للإلكترونيات', area: 'العتبة' },
     { name: 'مخزن الهدى', area: 'الموسكي' },
   ],
-  // Prices in piasters, as on 1 Dec (iO9 is raised to 1,250 on 10 Dec).
+  // Selling prices in piasters, as on 1 Dec (iO9 is raised to 1,250 on 10 Dec). Each product gets the shop's
+  // own barcode when it is inserted (owner adjustments 2026-12-23).
   products: [
-    { name: 'Oral-B iO9', altName: 'فرشاة أورال بي', category: 'العناية الشخصية', defaultPrice: 120_000, minPrice: 105_000, barcode: '4210201437963' },
-    { name: 'Ugreen Tracker', altName: 'جهاز تتبع يوجرين', category: 'إكسسوارات موبايل', defaultPrice: 20_000, minPrice: 17_000, barcode: '6957303861231' },
-    { name: 'Braun Thermoscan 7', altName: 'ترمومتر براون', category: 'أجهزة صحية', defaultPrice: 85_000, minPrice: 75_000, barcode: '4022167700124' },
+    { name: 'Oral-B iO9', altName: 'فرشاة أورال بي', category: 'العناية الشخصية', defaultPrice: 120_000 },
+    { name: 'Ugreen Tracker', altName: 'جهاز تتبع يوجرين', category: 'إكسسوارات موبايل', defaultPrice: 20_000 },
+    { name: 'Braun Thermoscan 7', altName: 'ترمومتر براون', category: 'أجهزة صحية', defaultPrice: 85_000 },
   ],
   /** Each product's first selling price is recorded as of opening day (price history starts on 1 Dec). */
   openingDay: new Date('2026-12-01T09:00:00+02:00'),
@@ -49,14 +51,13 @@ export async function seed(db: Db, password: string) {
 
     await tx.insert(suppliers).values(SEED.suppliers);
 
-    for (const { barcode, ...p } of SEED.products) {
+    for (const p of SEED.products) {
       const [product] = await tx.insert(products).values(p).returning({ id: products.id });
-      await tx.insert(productBarcodes).values({ barcode, productId: product!.id, createdBy: owner.id });
+      await addShopBarcode(tx, product!.id, owner.id);
       await tx.insert(priceHistory).values({
         productId: product!.id,
         kind: 'sell',
         price: p.defaultPrice,
-        minPrice: p.minPrice,
         source: 'opening',
         reason: SEED.openingReason,
         createdBy: owner.id,
