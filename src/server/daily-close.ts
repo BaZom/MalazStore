@@ -5,8 +5,8 @@
 // dated that day (cancelled ones too: the cash left the drawer; owner adjustments 2026-12-23, items 12–13)
 // and supplier payments made from the drawer that day.
 // Owner + employees with "يقفل اليوم" (decision 15). A close is never edited (decision 19); a skipped day is
-// allowed (16); an earlier day than the latest close is refused (21); the second of two closers sees the
-// first one's close (20).
+// allowed (16) but offered first when it moved cash (owner, E17); an earlier day than the latest close is
+// refused (21); the second of two closers sees the first one's close (20).
 import { Hono, type Context } from 'hono';
 import { and, desc, eq, lt, sql, type AnyColumn } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
@@ -81,6 +81,22 @@ export function defaultCloseDay(latest: string | null, now = new Date()): string
   return today;
 }
 
+/**
+ * Owner decision E17 (2026-12-23): the oldest day after the latest close, and before `before`, that moved cash
+ * (a sale, money paid from the drawer when buying, or a supplier payment from the drawer), or null. The close
+ * screen offers it first, so every day's cash is counted in its own close.
+ */
+export async function oldestOpenDay(db: Db | Tx, latest: string | null, before: string): Promise<string | null> {
+  const result = await db.execute<{ day: string | null }>(sql`
+    select min(d)::text as day from (
+      select (${sales.createdAt} at time zone 'Africa/Cairo')::date as d from ${sales}
+      union all select ${purchases.purchasedOn} from ${purchases} where ${purchases.paidFrom} = 'drawer' and ${purchases.paidNow} > 0
+      union all select ${supplierPayments.paidOn} from ${supplierPayments} where ${supplierPayments.paidFrom} = 'drawer'
+    ) moved
+    where d < ${before}::date and (${latest}::date is null or d > ${latest}::date)`);
+  return result.rows[0]?.day ?? null;
+}
+
 /** Why a day can't be closed, or null (an already closed day is answered with its close instead). */
 function blockedReason(day: string, today: string, latest: string | null): string | null {
   if (day > today) return 'اليوم ده لسه مجاش.';
@@ -97,7 +113,8 @@ export function dailyCloseRoutes(db: Db) {
     if (asked !== undefined && !isDayText(asked)) return fail(c, 400, 'invalid_date', 'التاريخ مش مظبوط.');
     const today = cairoToday();
     const latest = await latestClosedDay(db);
-    const day = asked ?? defaultCloseDay(latest);
+    const usual = defaultCloseDay(latest);
+    const day = asked ?? (await oldestOpenDay(db, latest, usual)) ?? usual;
     if (day > today) return fail(c, 400, 'future_date', 'اليوم ده لسه مجاش.');
     const preview: DailyClosePreview = {
       day,

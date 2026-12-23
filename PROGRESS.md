@@ -209,7 +209,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 16. `CLAUDE.md` and `BUILD_PLAN.md` are updated to match.
 
 **E.**
-17. (A day nobody closed) — not answered yet.
+17. A day nobody closed: the close screen offers the oldest day after the latest close that moved cash (a sale, drawer money paid when buying, a supplier payment from the drawer); skipping it is still allowed. After closing an earlier day, "اقفل اليوم اللي بعده" moves on; an older day is marked "(اليوم ده ماتقفلش)".
 18. Unknown barcode while selling: the owner and users with "يضيف منتجات" can add the product from the sell screen; it goes into the cart (saved with past-stock flag and cost 0).
 
 ## Owner adjustments: decisions I made — please confirm

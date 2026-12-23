@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
 import { salesCount } from '../../shared/plural.ts';
-import { CLOSE_REASON_MAX, type DailyClosePreview, type DailyCloseView, type DrawerNumbers } from '../../shared/sales.ts';
+import { CLOSE_REASON_MAX, shiftDay, type DailyClosePreview, type DailyCloseView, type DrawerNumbers } from '../../shared/sales.ts';
 import { api, ApiError } from '../api.ts';
 import { Icon } from '../Icon.tsx';
 import { errorText, NoticeBox, timeWhen, type Notice } from '../ui.tsx';
@@ -14,6 +14,10 @@ const NOTES = [200, 100, 50, 20, 10, 5, 1] as const; // Egyptian banknotes, poun
 
 const dayTitle = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const dayText = (day: string) => dayTitle.format(new Date(`${day}T00:00:00Z`));
+
+/** After the day's name: yesterday, or an older day nobody closed (owner decision E17). */
+const dayNote = (p: DailyClosePreview) =>
+  p.day === p.today ? '' : p.day === shiftDay(p.today, -1) ? ' (امبارح)' : ' (اليوم ده ماتقفلش)';
 
 /** Piasters as typed pounds: 50000 → "500". */
 const poundsText = (piasters: number) => (piasters % 100 === 0 ? String(piasters / 100) : (piasters / 100).toFixed(2));
@@ -29,9 +33,16 @@ export function DailyClose() {
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  function load() {
+    setNotice(null);
+    setOpeningFloat('');
+    setCounted('');
+    setNotes({});
+    setReason('');
+    setFloatLeft(null);
     api<DailyClosePreview>('/api/daily-close').then(setPreview, (err: unknown) => setLoadError(errorText(err)));
-  }, []);
+  }
+  useEffect(load, []);
 
   if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
   if (!preview) return null;
@@ -40,11 +51,13 @@ export function DailyClose() {
     <div className="page-head">
       <div>
         <h1>قفل اليوم</h1>
-        <p>{dayText(preview.day)}{preview.day !== preview.today && ' (امبارح)'} · اعدّ الدرج وقارن باللي المفروض يكون فيه</p>
+        <p>{dayText(preview.day)}{dayNote(preview)} · اعدّ الدرج وقارن باللي المفروض يكون فيه</p>
       </div>
     </div>
   );
-  if (preview.close) return <>{head}<SavedClose close={preview.close} notice={notice} /></>;
+  // After closing an earlier day (one that was skipped, or yesterday), go on to the next one.
+  const onNext = preview.day < preview.today ? load : undefined;
+  if (preview.close) return <>{head}<SavedClose close={preview.close} notice={notice} onNext={onNext} /></>;
   if (preview.blocked) return <>{head}<NoticeBox notice={{ kind: 'bad', text: preview.blocked }} /></>;
 
   const n = preview.numbers;
@@ -187,7 +200,7 @@ export function DailyClose() {
   );
 }
 
-function SavedClose({ close, notice }: { close: DailyCloseView; notice: Notice }) {
+function SavedClose({ close, notice, onNext }: { close: DailyCloseView; notice: Notice; onNext?: () => void }) {
   return (
     <div className="stack">
       <NoticeBox notice={notice} />
@@ -211,6 +224,7 @@ function SavedClose({ close, notice }: { close: DailyCloseView; notice: Notice }
         <div className="kv total"><span className="k">اتسلّم لصاحب المحل</span><span className="v">{formatMoney(close.handOver)}</span></div>
         <p className="small muted" style={{ marginTop: 8 }}>قفله {close.closedByName} · {timeWhen(close.closedAt)}</p>
       </section>
+      {onNext && <button type="button" className="btn btn-primary btn-block" onClick={onNext}>اقفل اليوم اللي بعده</button>}
       <a className="btn btn-outline btn-block" href="/">الرئيسية</a>
     </div>
   );

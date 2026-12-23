@@ -13,7 +13,7 @@ import { and, eq } from 'drizzle-orm';
 import { seed } from '../src/server/db/seed.ts';
 import { priceHistory, products, saleLines, sales, stockMovements, suppliers, users } from '../src/server/db/schema.ts';
 import { createApp } from '../src/server/app.ts';
-import { defaultCloseDay, drawerNumbers } from '../src/server/daily-close.ts';
+import { defaultCloseDay, drawerNumbers, oldestOpenDay } from '../src/server/daily-close.ts';
 import { cairoToday, type HomeSummary, type ProductMovement } from '../src/shared/purchasing.ts';
 import { shiftDay, type DailyClosePreview, type DailyCloseView, type SaleSaved, type SaleView, type TodaySales } from '../src/shared/sales.ts';
 import { clearTables, connectTestDb } from './test-db.ts';
@@ -278,8 +278,11 @@ describe('never blocked, flags, races and the drawer (fresh tables)', () => {
     expect((await preview(owner, YESTERDAY)).numbers).toMatchObject({ cashOut: 0 });
   });
 
-  it('closing: reason required on a difference; an earlier day than the latest close is refused; a later sale leaves the close as it was', async () => {
-    // Yesterday was never closed (allowed). First close today: the opening float is asked for.
+  it('closing: the oldest unclosed day with cash is offered first; reason required on a difference; an earlier day than the latest close is refused; a later sale leaves the close as it was', async () => {
+    // Owner E17: yesterday had a sale and was never closed, so the screen offers it first.
+    expect(await oldestOpenDay(db, null, TODAY)).toBe(YESTERDAY);
+    expect((await json<DailyClosePreview>(await call(owner, '/api/daily-close'))).day).toBe(YESTERDAY);
+    // Skipping it is still allowed. First close today: the opening float is asked for.
     expect((await call(owner, '/api/daily-close', 'POST', { day: TODAY, counted: EGP(2_160), floatLeft: EGP(500) })).status).toBe(400);
     const noReason = await call(owner, '/api/daily-close', 'POST', { day: TODAY, openingFloat: EGP(500), counted: EGP(2_700), floatLeft: EGP(500) });
     expect(noReason.status).toBe(400);
@@ -303,6 +306,9 @@ describe('never blocked, flags, races and the drawer (fresh tables)', () => {
     const after = await preview(owner, TODAY);
     expect(after.close).toMatchObject({ id: close.id, cashSales: EGP(2_450), expected: EGP(2_160) });
     expect(after.numbers.cashSales).toBe(EGP(3_650));
+
+    // Nothing before the latest close is offered any more.
+    expect(await oldestOpenDay(db, TODAY, shiftDay(TODAY, 1))).toBeNull();
 
     // The next day's float comes from this close.
     expect((await call(owner, `/api/daily-close?day=${shiftDay(TODAY, 1)}`)).status).toBe(400); // future day
