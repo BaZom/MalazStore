@@ -1,5 +1,5 @@
 // Small pieces shared by several screens.
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { formatMoney } from '../shared/money.ts';
 import { pieces } from '../shared/plural.ts';
 import { thumbText, type Product } from '../shared/products.ts';
@@ -9,6 +9,31 @@ import { ApiError } from './api.ts';
 import { Icon } from './Icon.tsx';
 
 export type Notice = { kind: 'ok' | 'bad'; text: string } | null;
+
+/**
+ * Runs `load` when the screen opens and again when the person comes back to it (another tab, another app on
+ * the phone, another window on the PC), so numbers changed meanwhile, e.g. a purchase made on another
+ * device, show without a reload. Two events often fire together, so a second call within 2 s is skipped.
+ */
+export function useLoadOnReturn(load: () => void) {
+  const latest = useRef(load);
+  latest.current = load;
+  useEffect(() => {
+    let last = 0;
+    const run = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 2000) return;
+      last = Date.now();
+      latest.current();
+    };
+    run();
+    document.addEventListener('visibilitychange', run);
+    window.addEventListener('focus', run);
+    return () => {
+      document.removeEventListener('visibilitychange', run);
+      window.removeEventListener('focus', run);
+    };
+  }, []);
+}
 
 export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'حصلت مشكلة. جرّب تاني.');
 

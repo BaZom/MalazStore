@@ -1,7 +1,7 @@
 // mockups/products.html — the whole list, searched on the device (name, second name, any barcode), with
 // stock filters (block 03 decision 11: قليل = 1–3 pieces). Cost and last supplier: users who see costs only.
 // "اطبع الباركود" opens the stickers page with the products shown (one sticker per piece in the shop).
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
 import { pieces, productCount } from '../../shared/plural.ts';
@@ -9,7 +9,7 @@ import { matchesSearch, thumbText, type Product } from '../../shared/products.ts
 import { STOCK_LEVEL_LABELS, stockLevel, type StockLevel } from '../../shared/stock.ts';
 import { api } from '../api.ts';
 import { Icon } from '../Icon.tsx';
-import { errorText, NoticeBox, StockBadge } from '../ui.tsx';
+import { errorText, NoticeBox, StockBadge, useLoadOnReturn } from '../ui.tsx';
 import { stickersPath } from './Stickers.tsx';
 
 const FILTERS: (StockLevel | 'all')[] = ['all', 'ok', 'low', 'out'];
@@ -43,7 +43,7 @@ export function Products({ me }: { me: Me }) {
       .finally(() => setRefreshing(false));
   }
 
-  useEffect(load, []);
+  useLoadOnReturn(load);
 
   const matching = useMemo(() => (products ?? []).filter((p) => matchesSearch(p, query)), [products, query]);
   const found = filter === 'all' ? matching : matching.filter((p) => stockLevel(p.onHand) === filter);

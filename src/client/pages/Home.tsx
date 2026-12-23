@@ -2,7 +2,7 @@
 // should be in the drawer, the stock cards (pieces + value at cost) and the last operations (purchases and
 // sales; block 03 decision 14, block 04 decision 18). Employees who sell get "my sales today". The profit
 // card arrives with block 06.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { formatAmount, formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
 import { productCount, salesCount } from '../../shared/plural.ts';
@@ -12,7 +12,7 @@ import type { HomeDrawer, TodaySales } from '../../shared/sales.ts';
 import { api } from '../api.ts';
 import { Icon } from '../Icon.tsx';
 import { firstName } from '../names.ts';
-import { count, dayMonth, errorText, NoticeBox, timeWhen } from '../ui.tsx';
+import { count, dayMonth, errorText, NoticeBox, timeWhen, useLoadOnReturn } from '../ui.tsx';
 
 const greeting = () => (new Date().getHours() < 12 ? 'صباح الفل' : 'مساء الفل');
 
@@ -43,9 +43,9 @@ function OwnerHome({ me }: { me: Me }) {
 function OwnerSummary() {
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  useEffect(() => {
-    api<HomeSummary>('/api/home').then(setSummary, (err: unknown) => setLoadError(errorText(err)));
-  }, []);
+  useLoadOnReturn(() => {
+    api<HomeSummary>('/api/home').then((r) => { setSummary(r); setLoadError(null); }, (err: unknown) => setLoadError(errorText(err)));
+  });
   if (loadError) return <div style={{ marginTop: 16 }}><NoticeBox notice={{ kind: 'bad', text: loadError }} /></div>;
   if (!summary) return null;
   const { stock, operations, today, drawer } = summary;
@@ -180,9 +180,9 @@ function DrawerCard({ drawer }: { drawer: HomeDrawer }) {
 /** Employee home: "بيعاتي النهارده". */
 function MySales() {
   const [mine, setMine] = useState<TodaySales | null>(null);
-  useEffect(() => {
+  useLoadOnReturn(() => {
     api<TodaySales>('/api/home/mine').then(setMine, () => {});
-  }, []);
+  });
   if (!mine) return null;
   return (
     <div className="grid g2">
