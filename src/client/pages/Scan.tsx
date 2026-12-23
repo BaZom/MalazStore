@@ -1,6 +1,6 @@
 // mockups/scan.html — camera finds the barcode by itself, or type it. Looks only in the shop's own
 // products (every barcode of each product); an unknown barcode goes to a new or an existing product.
-// "اشتري منه" comes with block 03.
+// "اشتري منه" (block 03) opens the purchase screen with the product.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { can, type Me } from '../../shared/permissions.ts';
 import { cleanBarcode, isValidBarcode, matchesSearch, type Product } from '../../shared/products.ts';
@@ -67,7 +67,15 @@ export function Scan({ me }: { me: Me }) {
               </div>
               <ProductRow product={result.product} />
             </section>
-            <a className="btn btn-primary btn-block" href={`/products/${result.product.id}`}>افتح المنتج</a>
+            <div className={can(me, 'purchase') ? 'grid g2' : undefined}>
+              <a className="btn btn-primary btn-block" href={`/products/${result.product.id}`}>افتح المنتج</a>
+              {can(me, 'purchase') && (
+                <a className="btn btn-outline btn-block" href={`/purchase?product=${result.product.id}`}>
+                  <Icon name="box" />
+                  اشتري منه
+                </a>
+              )}
+            </div>
           </>
         )}
 
@@ -99,8 +107,8 @@ const CAMERA_MESSAGES: Record<Exclude<CameraState, 'on' | 'starting'>, string> =
   insecure: 'الكاميرا محتاجة رابط آمن (https). اكتب الرقم تحت.',
 };
 
-/** The live camera with the scan frame. Stops the camera when paused or when leaving the screen. */
-function Camera({ active, code, onCode }: { active: boolean; code: string | null; onCode: (code: string) => void }) {
+/** The live camera with the scan frame. Stops the camera when paused or when leaving the screen. Also used on the purchase screen. */
+export function Camera({ active, code, onCode }: { active: boolean; code: string | null; onCode: (code: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;

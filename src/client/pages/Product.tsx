@@ -1,14 +1,18 @@
-// mockups/product.html — prices, barcodes and (owner) the latest price changes.
-// Stock, last operations, suppliers and buy/sell buttons arrive with blocks 03–05.
+// mockups/product.html — stock, prices, barcodes, the latest stock movements (quantities only), "اشتري منه",
+// where we bought it (users who see costs) and (owner) the latest price changes. "بيع" arrives with block 04,
+// the product's full history with block 05.
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
+import { pieces } from '../../shared/plural.ts';
 import { cleanBarcode, isValidBarcode, thumbText, type PriceChange, type Product } from '../../shared/products.ts';
+import { purchaseNumber } from '../../shared/stock.ts';
+import type { ProductMovement, SupplierPrice } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
-import { Icon } from '../Icon.tsx';
-import { dayMonth, errorText, NoticeBox, productMeta, type Notice } from '../ui.tsx';
+import { Icon, type IconName } from '../Icon.tsx';
+import { count, dayMonth, errorText, NoticeBox, priceWhen, productMeta, StockBadge, supplierInitials, type Notice } from '../ui.tsx';
 
-type Detail = { product: Product; history?: PriceChange[] };
+type Detail = { product: Product; movements: ProductMovement[]; supplierPrices?: SupplierPrice[]; history?: PriceChange[] };
 
 export function ProductPage({ me, id }: { me: Me; id: string }) {
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -20,7 +24,7 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
 
   if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
   if (!detail) return null;
-  const { product, history } = detail;
+  const { product, history, movements, supplierPrices } = detail;
   const setProduct = (p: Product) => setDetail((d) => d && { ...d, product: p });
 
   return (
@@ -31,22 +35,34 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
           <h1>{product.name}</h1>
           <p className="muted">{productMeta(product)}</p>
         </div>
-        {can(me, 'addProducts') && (
-          <div className="actions">
+        <div className="actions">
+          <StockBadge onHand={product.onHand} long style={{ fontSize: 14, padding: '6px 14px' }} />
+          {can(me, 'addProducts') && (
             <a className="btn btn-ghost btn-sm" href={`/products/${product.id}/edit`}>
               <Icon name="edit" size={18} />
               تعديل
             </a>
-          </div>
-        )}
+          )}
+        </div>
       </section>
 
       <div className="split">
         <div className="stack">
           <Prices product={product} />
           {history && <HistoryCard product={product} history={history} />}
+          <Movements me={me} product={product} movements={movements} />
         </div>
         <aside className="stack">
+          {can(me, 'purchase') && (
+            <section className="card">
+              <h2 style={{ marginBottom: 12 }}>عايز تعمل إيه؟</h2>
+              <a className="btn btn-primary btn-block btn-lg" href={`/purchase?product=${product.id}`}>
+                <Icon name="box" />
+                اشتري منه
+              </a>
+            </section>
+          )}
+          {supplierPrices && <BoughtFrom me={me} prices={supplierPrices} />}
           <Barcodes me={me} product={product} onChange={setProduct} />
         </aside>
       </div>
@@ -107,6 +123,93 @@ function HistoryCard({ product, history }: { product: Product; history: PriceCha
         </div>
       )}
       <p className="small muted" style={{ marginTop: 8 }}>أي تغيير في سعر الشراء أو سعر البيع بيتسجل هنا بالتاريخ والسبب، والقديم مش بيتمسح.</p>
+    </section>
+  );
+}
+
+const MOVEMENT: Record<ProductMovement['kind'], { label: string; icon: IconName; dot: string }> = {
+  opening: { label: 'رصيد افتتاحي', icon: 'clipboard', dot: 'count' },
+  opening_fix: { label: 'تصحيح الرصيد الافتتاحي', icon: 'edit', dot: 'count' },
+  purchase: { label: 'شراء', icon: 'box', dot: 'buy' },
+  purchase_cancel: { label: 'إلغاء شراء', icon: 'x', dot: 'ret' },
+  sale: { label: 'بيع', icon: 'cart', dot: 'sale' },
+  return: { label: 'مرتجع', icon: 'back', dot: 'ret' },
+  adjustment: { label: 'تعديل جرد', icon: 'clipboard', dot: 'count' },
+};
+
+const signed = (n: number) => (n > 0 ? `+${pieces(n)}` : `−${pieces(-n)}`);
+
+/** "آخر العمليات": the latest stock movements, quantities only. */
+function Movements({ me, product, movements }: { me: Me; product: Product; movements: ProductMovement[] }) {
+  return (
+    <section className="card">
+      <div className="card-head"><h2>آخر العمليات</h2></div>
+      {movements.length === 0 ? (
+        <div className="empty small">لسه مفيش حركة على المنتج ده. الكمية بتدخل من الرصيد الافتتاحي أو الشراء.</div>
+      ) : (
+        <div className="timeline">
+          {movements.map((m) => {
+            const look = MOVEMENT[m.kind];
+            const number = m.purchaseNumber !== null ? purchaseNumber(m.purchaseNumber) : null;
+            const mayOpen = me.role === 'owner';
+            return (
+              <div className="tl-item" key={m.id}>
+                <span className={`tl-dot ${look.dot}`}><Icon name={look.icon} size={18} /></span>
+                <div style={{ flex: 1 }}>
+                  <div className="bold">
+                    {look.label}
+                    {number && (
+                      <>
+                        {' '}
+                        {mayOpen ? <a className="ltr" href={`/purchases/${m.purchaseId}`}>{number}</a> : <span className="ltr">{number}</span>}
+                      </>
+                    )}
+                  </div>
+                  <div className="small muted">
+                    {dayMonth(m.at)} · {m.kind === 'opening' ? 'من الدفتر' : m.byName}
+                    {m.kind === 'opening' && m.qty === 0 && ' · كان خلصان ساعتها'}
+                  </div>
+                </div>
+                <div className="bold">{m.kind === 'opening' ? count(m.qty) : signed(m.qty)}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="kv total"><span className="k">الرصيد دلوقتي</span><span className="v">{count(product.onHand)}</span></div>
+    </section>
+  );
+}
+
+/** "اشتريناه منين؟": the latest price at each supplier (users who see costs). */
+function BoughtFrom({ me, prices }: { me: Me; prices: SupplierPrice[] }) {
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>اشتريناه منين؟</h2>
+        {me.role === 'owner' && <a href="/suppliers" className="small" style={{ textDecoration: 'none' }}>المورّدين</a>}
+      </div>
+      {prices.length === 0 ? (
+        <p className="small muted">لسه ماشترناش المنتج ده.</p>
+      ) : (
+        <div className="stack tight">
+          {prices.map((p, i) => (
+            <div className="prow" style={{ border: 0, padding: 0 }} key={p.supplierId ?? 'none'}>
+              <span className="avatar" style={{ width: 44, height: 44, background: 'var(--info-s)' }}>{p.supplierName ? supplierInitials(p.supplierName) : '؟'}</span>
+              <span className="info">
+                <span className="name">{p.supplierName ?? 'مش فاكر'}</span>
+                <br />
+                <span className="meta">{[p.area, `آخر مرة ${priceWhen(p)}`].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className="end">
+                <span className="price">{formatMoney(p.price)}</span>
+                <span className="small muted">{i === 0 ? 'آخر سعر' : 'سعره عنده'}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {prices.length === 1 && <p className="small muted" style={{ marginTop: 10 }}>لما تشتري من مورّد تاني، هيظهر هنا جنبه بسعره عشان تقارن.</p>}
     </section>
   );
 }

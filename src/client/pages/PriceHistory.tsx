@@ -1,14 +1,31 @@
-// mockups/product-history.html — owner only. Selling-price changes (with reason), cost changes (from
-// purchases, block 03), a small chart, and the "change selling price" form. Prices are never overwritten:
-// each change is a new row. Sold prices, supplier comparison and stock arrive with blocks 03–05.
+// mockups/product-history.html — owner only. Selling-price changes (with reason), cost changes (opening,
+// purchases, cancels), a small chart, supplier comparison, stock, and the "change selling price" form.
+// Prices are never overwritten: each change is a new row. Sold prices arrive with block 04.
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
-import { changeCount } from '../../shared/plural.ts';
+import { changeCount, pieces } from '../../shared/plural.ts';
 import { OTHER_REASON, PRICE_REASONS, pricesProblem, thumbText, type PriceChange, type Product } from '../../shared/products.ts';
+import { purchaseNumber } from '../../shared/stock.ts';
+import type { SupplierPrice } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
-import { dayMonth, errorText, NoticeBox, type Notice } from '../ui.tsx';
+import { Icon } from '../Icon.tsx';
+import { dayMonth, errorText, NoticeBox, priceWhen, StockBadge, supplierInitials, type Notice } from '../ui.tsx';
 
-type Detail = { product: Product; history: PriceChange[] };
+type Detail = { product: Product; history: PriceChange[]; supplierPrices?: SupplierPrice[] };
+
+/** "جه منين" for a cost row: the purchase, the notebook, or the reason (cancel). */
+function costSource(h: PriceChange) {
+  if (h.purchase) {
+    return (
+      <>
+        <a href={`/purchases/${h.purchase.id}`} className="ltr">{purchaseNumber(h.purchase.number)}</a> · {pieces(h.purchase.qty)}
+        {h.purchase.cancelled && <> <span className="badge b-out">اتلغى</span></>}
+      </>
+    );
+  }
+  if (h.source === 'opening') return h.reason ?? 'من الدفتر (رصيد افتتاحي)';
+  return h.reason ?? '—';
+}
 
 /** "+50 · +4%" against the row before; "أول سعر" for the first. */
 function ChangeBadge({ price, before, upClass }: { price: number; before: number | undefined; upClass: string }) {
@@ -35,7 +52,7 @@ export function PriceHistory({ id }: { id: string }) {
 
   if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
   if (!detail) return null;
-  const { product, history } = detail;
+  const { product, history, supplierPrices = [] } = detail;
   const sell = history.filter((h) => h.kind === 'sell');
   const cost = history.filter((h) => h.kind === 'cost');
   const changes = Math.max(sell.length - 1, 0) + Math.max(cost.length - 1, 0);
@@ -55,10 +72,10 @@ export function PriceHistory({ id }: { id: string }) {
         <div className="stack">
           <section className="card">
             <div className="card-head">
-              <h2>سعر البيع على مدار الوقت</h2>
+              <h2>الأسعار على مدار الوقت</h2>
               <span className="badge b-info">{changes ? changeCount(changes) : 'مفيش تغييرات'}</span>
             </div>
-            {sell.length ? <SellChart rows={sell} /> : <div className="empty small">لسه مفيش أسعار متسجلة.</div>}
+            {sell.length ? <PriceChart sell={sell} cost={cost} /> : <div className="empty small">لسه مفيش أسعار متسجلة.</div>}
           </section>
 
           <section className="card">
@@ -68,13 +85,14 @@ export function PriceHistory({ id }: { id: string }) {
             ) : (
               <div className="table-wrap">
                 <table className="t rt">
-                  <thead><tr><th>التاريخ</th><th className="n">السعر</th><th>من مين</th><th className="n">التغيير</th></tr></thead>
+                  <thead><tr><th>التاريخ</th><th className="n">السعر</th><th>من مين</th><th>جه منين</th><th className="n">التغيير</th></tr></thead>
                   <tbody>
                     {[...cost].reverse().map((h, i, rows) => (
                       <tr key={h.id}>
                         <td className="main">{dayMonth(h.createdAt)}</td>
                         <td className="n bold" data-label="السعر">{formatMoney(h.price)}</td>
-                        <td data-label="من مين">{h.supplierName ?? '—'}</td>
+                        <td data-label="من مين">{h.supplierId ? <a href={`/suppliers?id=${h.supplierId}`} className="rowlink">{h.supplierName}</a> : h.source === 'opening' ? 'مش فاكر' : '—'}</td>
+                        <td data-label="جه منين">{costSource(h)}</td>
                         <td className="n" data-label="التغيير"><ChangeBadge price={h.price} before={rows[i + 1]?.price} upClass="b-out" /></td>
                       </tr>
                     ))}
@@ -82,6 +100,7 @@ export function PriceHistory({ id }: { id: string }) {
                 </table>
               </div>
             )}
+            {product.lastCost != null && <p className="small muted" style={{ marginTop: 8 }}>متوسط التكلفة دلوقتي {formatAmount(product.avgCost ?? 0)}: متوسط سعر القطع اللي في المحل، وبيتحسب مع كل شراء.</p>}
           </section>
 
           <section className="card">
@@ -115,12 +134,63 @@ export function PriceHistory({ id }: { id: string }) {
             <h2 style={{ marginBottom: 6 }}>دلوقتي</h2>
             <div className="kv"><span className="k">سعر البيع</span><span className="v">{formatMoney(product.defaultPrice)}</span></div>
             <div className="kv"><span className="k">أقل سعر</span><span className="v">{formatMoney(product.minPrice)}</span></div>
-            {product.lastCost != null && <div className="kv"><span className="k">متوسط التكلفة</span><span className="v">{formatMoney(product.avgCost ?? 0)}</span></div>}
+            {product.lastCost != null && <Profit product={product} />}
+            <div className="kv"><span className="k">في المحل</span><span className="v"><StockBadge onHand={product.onHand} /></span></div>
           </section>
+          {supplierPrices.length > 0 && <CompareSuppliers prices={supplierPrices} />}
           <PriceForm product={product} onSaved={() => void load()} />
         </aside>
       </div>
     </>
+  );
+}
+
+function Profit({ product }: { product: Product }) {
+  const avg = product.avgCost ?? 0;
+  const profit = product.defaultPrice - avg;
+  const atMin = product.minPrice - avg;
+  const pct = product.defaultPrice > 0 ? Math.round((profit / product.defaultPrice) * 100) : 0;
+  return (
+    <>
+      <div className="kv"><span className="k">متوسط التكلفة</span><span className="v">{formatMoney(avg)}</span></div>
+      <div className="kv"><span className="k">المكسب في القطعة</span><span className="v" style={{ color: profit > 0 ? 'var(--ok)' : 'var(--tomato-d)' }}>{formatMoney(profit)} · {pct}%</span></div>
+      <div className="kv"><span className="k">لو اتباعت بأقل سعر</span><span className="v" style={atMin <= 0 ? { color: 'var(--tomato-d)' } : undefined}>{formatMoney(atMin)}</span></div>
+    </>
+  );
+}
+
+/** "قارن المورّدين": each supplier's latest price, cheapest marked. */
+function CompareSuppliers({ prices }: { prices: SupplierPrice[] }) {
+  const latest = prices[0]!;
+  const sorted = [...prices].sort((a, b) => a.price - b.price);
+  const cheapest = sorted[0]!;
+  const many = prices.length > 1;
+  return (
+    <section className="card">
+      <h2 style={{ marginBottom: 10 }}>قارن المورّدين</h2>
+      <div className="stack tight">
+        {sorted.map((p) => (
+          <div className="prow" key={p.supplierId ?? 'none'}>
+            <span className="avatar" style={{ width: 40, height: 40, fontSize: 13, background: many && p === cheapest ? 'var(--ok-s)' : 'var(--tomato-s)' }}>{p.supplierName ? supplierInitials(p.supplierName) : '؟'}</span>
+            <span className="info">
+              <span className="name">{p.supplierName ?? 'مش فاكر'}</span>
+              <br />
+              <span className="meta">{priceWhen(p)}</span>
+            </span>
+            <span className="end">
+              <span className="price">{formatMoney(p.price)}</span>
+              {many && p === cheapest && p.price < latest.price ? <span className="badge b-ok">الأرخص</span> : p === latest ? <span className="small muted">آخر شراء</span> : null}
+            </span>
+          </div>
+        ))}
+      </div>
+      {many && cheapest.price < latest.price && cheapest.supplierName && (
+        <div className="alert a-info" style={{ marginTop: 12 }}>
+          <Icon name="info" size={18} />
+          <span>آخر سعر من {cheapest.supplierName} كان أرخص بـ {formatAmount(latest.price - cheapest.price)}. اسأل عندهم الأول المرة الجاية.</span>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -194,16 +264,17 @@ function PriceForm({ product, onSaved }: { product: Product; onSaved: () => void
   );
 }
 
-/** Selling price (solid) and minimum price (dashed) as steps over time, from the first price to today. Plain SVG. */
-function SellChart({ rows }: { rows: PriceChange[] }) {
+/** Selling price (solid), minimum price (dashed) and cost (dark) as steps over time, from the first price to today. Plain SVG. */
+function PriceChart({ sell, cost }: { sell: PriceChange[]; cost: PriceChange[] }) {
   const W = 640, H = 262, left = 60, right = 620, top = 20, bottom = 220;
-  const times = rows.map((r) => new Date(r.createdAt).getTime());
-  const start = times[0]!;
-  const end = Math.max(Date.now(), times[times.length - 1]!);
+  const time = (r: PriceChange) => new Date(r.createdAt).getTime();
+  const all = [...sell, ...cost];
+  const start = Math.min(...all.map(time));
+  const end = Math.max(Date.now(), ...all.map(time));
   const x = (t: number) => (end === start ? left : left + ((t - start) / (end - start)) * (right - left));
 
   // Y axis in whole pounds, with a "nice" step.
-  const values = rows.flatMap((r) => [r.price, r.minPrice ?? r.price]).map((p) => p / 100);
+  const values = [...sell.flatMap((r) => [r.price, r.minPrice ?? r.price]), ...cost.map((r) => r.price)].map((p) => p / 100);
   const rawLo = Math.min(...values), rawHi = Math.max(...values);
   const span = Math.max(rawHi - rawLo, rawHi * 0.1, 1);
   const magnitude = 10 ** Math.floor(Math.log10(span / 4));
@@ -214,18 +285,31 @@ function SellChart({ rows }: { rows: PriceChange[] }) {
   const ticks: number[] = [];
   for (let v = lo; v <= hi + step / 1000; v += step) ticks.push(Math.round(v * 100) / 100);
 
-  const steps = (value: (r: PriceChange) => number) =>
-    rows.map((r, i) => `${i === 0 ? 'M' : 'H'}${x(times[i]!).toFixed(1)} ${i === 0 ? '' : 'V'}${y(value(r) / 100).toFixed(1)}`).join(' ') + ` H${right}`;
-  const sellPath = steps((r) => r.price);
-  const minPath = steps((r) => r.minPrice ?? r.price);
+  const steps = (rows: PriceChange[], value: (r: PriceChange) => number) =>
+    rows.map((r, i) => `${i === 0 ? 'M' : 'H'}${x(time(r)).toFixed(1)} ${i === 0 ? '' : 'V'}${y(value(r) / 100).toFixed(1)}`).join(' ') + ` H${right}`;
 
   const fmt = (pounds: number) => formatAmount(Math.round(pounds * 100));
-  const summary = rows.map((r) => `${dayMonth(r.createdAt)}: ${fmt(r.price / 100)}، أقل سعر ${r.minPrice === null ? '—' : fmt(r.minPrice / 100)}`).join(' · ');
+  const labels = (rows: PriceChange[], fill: string) =>
+    rows.slice(1).map((r, i) => {
+      const diff = (r.price - rows[i]!.price) / 100;
+      if (!diff) return null;
+      const at = x(time(r));
+      const nearEnd = at > right - 70; // keep the label inside the chart
+      return (
+        <text key={r.id} fill={fill} x={nearEnd ? at - 8 : at + 8} y={y(r.price / 100) - 8} textAnchor={nearEnd ? 'end' : 'start'}>
+          {diff > 0 ? '+' : '−'}{fmt(Math.abs(diff))}
+        </text>
+      );
+    });
+  const summary = [
+    ...sell.map((r) => `سعر البيع ${dayMonth(r.createdAt)}: ${fmt(r.price / 100)}، أقل سعر ${r.minPrice === null ? '—' : fmt(r.minPrice / 100)}`),
+    ...cost.map((r) => `سعر الشراء ${dayMonth(r.createdAt)}: ${fmt(r.price / 100)}`),
+  ].join(' · ');
 
   return (
     <>
       <div dir="ltr" className="chart-scroll">
-        <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`رسم سعر البيع: ${summary}`} style={{ fontFamily: 'var(--font)', fontSize: 14 }}>
+        <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`رسم الأسعار: ${summary}`} style={{ fontFamily: 'var(--font)', fontSize: 14 }}>
           <g stroke="#EBDDD4" strokeWidth="1">
             {ticks.map((v, i) => (
               <line key={v} x1={left} x2={right} y1={y(v)} y2={y(v)} stroke={i === 0 ? '#C9B6AC' : undefined} />
@@ -240,26 +324,19 @@ function SellChart({ rows }: { rows: PriceChange[] }) {
             <text x={left} y={H - 16} textAnchor="start">{dayMonth(new Date(start))}</text>
             {end !== start && <text x={right} y={H - 16} textAnchor="end">{dayMonth(new Date(end))}</text>}
           </g>
-          <path d={minPath} stroke="#C8431F" strokeWidth="2" strokeDasharray="6 5" fill="none" opacity=".55" />
-          <path d={sellPath} stroke="#C8431F" strokeWidth="3.5" fill="none" strokeLinejoin="round" />
-          <g fontWeight="700" fill="#A8351A">
-            {rows.slice(1).map((r, i) => {
-              const diff = (r.price - rows[i]!.price) / 100;
-              if (!diff) return null;
-              const at = x(times[i + 1]!);
-              const nearEnd = at > right - 70; // keep the label inside the chart
-              return (
-                <text key={r.id} x={nearEnd ? at - 8 : at + 8} y={y(r.price / 100) - 8} textAnchor={nearEnd ? 'end' : 'start'}>
-                  {diff > 0 ? '+' : '−'}{fmt(Math.abs(diff))}
-                </text>
-              );
-            })}
+          {sell.length > 0 && <path d={steps(sell, (r) => r.minPrice ?? r.price)} stroke="#C8431F" strokeWidth="2" strokeDasharray="6 5" fill="none" opacity=".55" />}
+          {sell.length > 0 && <path d={steps(sell, (r) => r.price)} stroke="#C8431F" strokeWidth="3.5" fill="none" strokeLinejoin="round" />}
+          {cost.length > 0 && <path d={steps(cost, (r) => r.price)} stroke="#2B1A2F" strokeWidth="3.5" fill="none" strokeLinejoin="round" />}
+          <g fontWeight="700">
+            {labels(sell, '#A8351A')}
+            {labels(cost, '#2B1A2F')}
           </g>
         </svg>
       </div>
       <div className="row" style={{ gap: 16, marginTop: 8, fontSize: 13 }}>
         <span className="row" style={{ gap: 6 }}><span style={{ width: 20, height: 4, background: 'var(--tomato)', borderRadius: 2 }} />سعر البيع</span>
         <span className="row" style={{ gap: 6 }}><span style={{ width: 20, height: 0, borderTop: '2px dashed var(--tomato)', opacity: 0.6 }} />أقل سعر</span>
+        {cost.length > 0 && <span className="row" style={{ gap: 6 }}><span style={{ width: 20, height: 4, background: 'var(--aub)', borderRadius: 2 }} />سعر الشراء</span>}
       </div>
     </>
   );

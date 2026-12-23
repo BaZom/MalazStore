@@ -82,9 +82,16 @@ export function productRoute(path: string): ProductRoute | null {
   return { kind: (m[2] as 'edit' | 'history' | undefined) ?? 'detail', id: m[1]! };
 }
 
-/** The menu entry that is lit: product screens and scanning belong to "المنتجات" (as in the mockups). */
+/** A saved purchase (its done page): /purchases/<id>. */
+export function purchaseRoute(path: string): string | null {
+  return /^\/purchases\/([0-9a-f-]{36})$/i.exec(path)?.[1] ?? null;
+}
+
+/** The menu entry that is lit: product screens and scanning belong to "المنتجات", purchases and the opening stock to "شراء" (as in the mockups). */
 export function navPath(path: string): string {
-  return path === '/scan' || path.startsWith('/products/') ? '/products' : path;
+  if (path === '/scan' || path.startsWith('/products/')) return '/products';
+  if (path === '/opening-stock' || path.startsWith('/purchases/')) return '/purchase';
+  return path;
 }
 
 /** Where the topbar's back arrow goes (mockups: data-back), or null for top-level screens. */

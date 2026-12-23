@@ -1,13 +1,17 @@
-// mockups/products.html — the whole list, searched on the device (name, second name, any barcode).
-// Stock, stock filters and the supplier column arrive with blocks 03–05 (owner decision 11: no fake zeros).
+// mockups/products.html — the whole list, searched on the device (name, second name, any barcode), with
+// stock filters (block 03 decision 11: قليل = 1–3 pieces). Cost and last supplier: users who see costs only.
 import { useEffect, useMemo, useState } from 'react';
 import { formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
-import { productCount } from '../../shared/plural.ts';
+import { pieces, productCount } from '../../shared/plural.ts';
 import { matchesSearch, thumbText, type Product } from '../../shared/products.ts';
+import { STOCK_LEVEL_LABELS, stockLevel, type StockLevel } from '../../shared/stock.ts';
 import { api } from '../api.ts';
 import { Icon } from '../Icon.tsx';
-import { errorText, NoticeBox } from '../ui.tsx';
+import { errorText, NoticeBox, StockBadge } from '../ui.tsx';
+
+const FILTERS: (StockLevel | 'all')[] = ['all', 'ok', 'low', 'out'];
+const FILTER_TITLES: Record<StockLevel, string> = { ok: 'المنتجات المتوفرة', low: 'المنتجات اللي قربت تخلص', out: 'المنتجات الخلصانة' };
 
 /** What the owner sees as "cost": the average cost once there is one, else the last purchase price. */
 function costOf(p: Product): number | null {
@@ -19,6 +23,7 @@ export function Products({ me }: { me: Me }) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<StockLevel | 'all'>('all');
 
   useEffect(() => {
     api<{ products: Product[] }>('/api/products').then(
@@ -27,7 +32,10 @@ export function Products({ me }: { me: Me }) {
     );
   }, []);
 
-  const found = useMemo(() => (products ?? []).filter((p) => matchesSearch(p, query)), [products, query]);
+  const matching = useMemo(() => (products ?? []).filter((p) => matchesSearch(p, query)), [products, query]);
+  const found = filter === 'all' ? matching : matching.filter((p) => stockLevel(p.onHand) === filter);
+  const counts = (level: StockLevel | 'all') => (level === 'all' ? matching.length : matching.filter((p) => stockLevel(p.onHand) === level).length);
+  const inShop = (products ?? []).reduce((n, p) => n + Math.max(p.onHand, 0), 0);
   const showCost = can(me, 'viewCosts');
   const searching = query.trim() !== '';
 
@@ -36,7 +44,7 @@ export function Products({ me }: { me: Me }) {
       <div className="page-head">
         <div>
           <h1>المنتجات</h1>
-          <p>{products ? (products.length ? `${productCount(products.length)} في الكتالوج` : 'لسه مفيش منتجات') : ' '}</p>
+          <p>{products ? (products.length ? `${productCount(products.length)} · ${inShop ? pieces(inShop) : '0 قطعة'} في المحل` : 'لسه مفيش منتجات') : ' '}</p>
         </div>
         {can(me, 'addProducts') && (
           <div className="actions">
@@ -60,17 +68,27 @@ export function Products({ me }: { me: Me }) {
           </a>
         </form>
 
+        {products && products.length > 0 && (
+          <div className="chips" role="group" aria-label="فلتر">
+            {FILTERS.map((f) => (
+              <button key={f} type="button" className={`chip${filter === f ? ' on' : ''}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                {f === 'all' ? 'الكل' : STOCK_LEVEL_LABELS[f]} <span className="c">{counts(f)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {loadError && <NoticeBox notice={{ kind: 'bad', text: loadError }} />}
 
         {products && (
           <section className="card">
             <div className="card-head">
-              <h2>{searching ? `نتيجة البحث عن "${query.trim()}"` : 'كل المنتجات'}</h2>
+              <h2>{searching ? `نتيجة البحث عن "${query.trim()}"` : filter === 'all' ? 'كل المنتجات' : FILTER_TITLES[filter]}</h2>
               <span className="small muted">{found.length ? productCount(found.length) : ''}</span>
             </div>
             {found.length === 0 ? (
               <div className="empty">
-                {searching ? 'مفيش منتج بالاسم أو الباركود ده.' : 'لسه مفيش منتجات.'}
+                {searching ? 'مفيش منتج بالاسم أو الباركود ده.' : products.length ? 'مفيش منتجات هنا.' : 'لسه مفيش منتجات.'}
                 {can(me, 'addProducts') && (
                   <>
                     {' '}
@@ -87,6 +105,8 @@ export function Products({ me }: { me: Me }) {
                       <th>الباركود</th>
                       <th className="n">سعر البيع</th>
                       {showCost && <th className="n">التكلفة</th>}
+                      {showCost && <th>آخر مورّد</th>}
+                      <th className="n">في المحل</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -120,11 +140,31 @@ export function Products({ me }: { me: Me }) {
                           </td>
                           <td className="n" data-label="سعر البيع">{formatMoney(p.defaultPrice)}</td>
                           {showCost && <td className="n" data-label="التكلفة">{cost === null ? '—' : formatMoney(cost)}</td>}
+                          {showCost && (
+                            <td data-label="آخر مورّد">
+                              {p.lastSupplierName && p.lastSupplierId ? (
+                                me.role === 'owner' ? (
+                                  <a href={`/suppliers?id=${p.lastSupplierId}`} style={{ color: 'inherit', textDecoration: 'none' }}>{p.lastSupplierName}</a>
+                                ) : (
+                                  p.lastSupplierName
+                                )
+                              ) : (
+                                <span className="small muted">—</span>
+                              )}
+                            </td>
+                          )}
+                          <td className="n" data-label="في المحل"><StockBadge onHand={p.onHand} /></td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {searching && found.some((p) => p.onHand <= 0) && (
+              <div className="alert a-info" style={{ marginTop: 12 }}>
+                <Icon name="info" size={18} />
+                <span>المنتج الخلصان لسه موجود. لما تشتري منه تاني استخدم نفس المنتج، من غير ما تعمل واحد جديد.</span>
               </div>
             )}
           </section>

@@ -63,3 +63,17 @@ export function changeCount(n: number): string {
       return `${n} تغيير`;
   }
 }
+
+/** Number of times (purchases from a supplier): مرة واحدة، مرتين، 3 مرات، 11 مرة. */
+export function times(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'مرة واحدة';
+    case 'two':
+      return 'مرتين';
+    case 'few':
+      return `${n} مرات`;
+    default:
+      return `${n} مرة`;
+  }
+}
