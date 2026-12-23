@@ -181,6 +181,35 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - Node 26 runs the TypeScript server directly (no build step for the server).
 - `npm audit`: 4 moderate warnings, all inside drizzle-kit's dev tooling (old esbuild); not shipped to the app.
 
+## Owner adjustments (2026-12-23, after the 04a build) — replace earlier decisions where they differ
+**A. Shop barcodes (replaces block 02's typed / several barcodes)**
+1. Every product gets one barcode made by the app: EAN-13 in the in-store range (starts with `2`), the next free number, check digit included.
+2. Only our codes: no typed or factory barcodes. The new-product forms have no barcode field; the product page has no add / remove barcode; an unknown scanned code offers "منتج جديد" (which gets a new shop code) but no "add to an existing product".
+3. Products that exist already get a shop code once (migration); their old barcodes are removed.
+4. "اطبع الباركود": print stickers from the browser (any printer), with the number of copies.
+5. A shop code is never changed or removed (old stickers keep working).
+
+**B. Paying suppliers later (آجل) — moved from "not in v1" into v1**
+6. Purchase: "دفعنا كام" (defaults to the total); the rest is owed to the supplier.
+7. Supplier page: "دفعنا له" — amount, date, from the drawer or from outside; from the drawer counts in that day's close.
+8. Payments count against the supplier's total balance (not a single purchase); the supplier page shows purchases, payments and "لسه علينا له كام".
+9. Optional due date for the rest; suppliers with an overdue amount stand out on the suppliers list.
+10. Owner only records a partial payment or a later payment; employees who buy save fully paid purchases only.
+11. A past-dated purchase with "مش فاكر" (no supplier) must be fully paid.
+12. Cancelling a partly paid purchase: the amount owed goes back down; payments already made stay as a credit with that supplier.
+13. Daily close: a drawer purchase counts what was paid at the time; later payments from the drawer count on their day.
+
+**C. New cost → new selling price**
+14. In the purchase, when an existing product's cost differs from its last cost, its selling price is shown on that line and can be changed there (owner); saved as a `price_history` row with the reason "التكلفة اتغيرت في الشراء P-…".
+
+**D. No minimum price**
+15. The minimum price is removed everywhere. The set selling price is the reference: selling below it → warn + flag (never blocked). Employees see the selling price.
+16. `CLAUDE.md` and `BUILD_PLAN.md` are updated to match.
+
+**E.**
+17. (A day nobody closed) — not answered yet.
+18. Unknown barcode while selling: the owner and users with "يضيف منتجات" can add the product from the sell screen; it goes into the cart (saved with past-stock flag and cost 0).
+
 ## Block 04 decisions (owner, 2026-12-23) — all as recommended (in brackets)
 1. Opening float on the very first close. [The first close asks for it; after that it is the previous close's "float left".]
 2. A wrong sale before returns exist (block 05). [No cancel in 04; returns come in block 05.]
