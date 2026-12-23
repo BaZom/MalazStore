@@ -11,6 +11,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - 2026-12-20 — Block 00 setup (branch `feature/block-00-setup`): project skeleton, Docker Postgres, first migration (users, suppliers, products, product_barcodes), design CSS + RTL shell (phone + PC), December base data seed, money + plural helpers, CI. 12 tests pass.
 - 2026-12-22 — Block 01 foundation & access built (branch `feature/block-01-access`), **waiting for owner review**: login/logout with sessions (30 days, renewed on use), 5-wrong-tries pause, owner and employee homes (quick actions only), employees page (add, permissions, reset password, deactivate/reactivate), "more" page with logout, server-side permission checks, cost-hiding helper, owner password reset command. 23 tests pass.
 - 2026-12-23 — Block 02 product catalog built (branch `feature/block-02-catalog`), **waiting for owner review**: `price_history` table (migration 0002) + opening selling price per seed product; products list with instant search (name, second name, any barcode; Arabic letter normalising), product page (prices, barcodes: add / owner removes, latest price changes for the owner), new / edit product (similar-name warning, barcode already used refused, category list + "تصنيف جديد…"), scan screen (camera on iPhone + Android, manual entry, unknown barcode → new product or add to an existing one), owner's price history page (selling + cost changes tables, chart, "غيّر سعر البيع" with a reason), `npm run dev:phone` (https for phone cameras). 30 tests pass.
+- 2026-12-23 — Block 03 purchasing built (branch `feature/block-03-purchasing`), **waiting for owner review**: migration 0003 (`purchases`, `purchase_lines`, `stock_movements`, enums `movement_type` / `paid_from`), opening stock from the notebook (owner, with correction), multi-line purchase (supplier required, real cost, weighted average, cost history only when the cost changed, a double tap saves once), done page, owner cancel, suppliers page (add / edit / deactivate, compare prices), inline new supplier / new product, and block 02's stock parts (stock chips and column, last supplier, product stock + last operations + "اشتري منه" + "اشتريناه منين؟", scan "اشتري منه", history cost line + supplier comparison), owner home stock card + last operations. 41 tests pass.
 
 ## Next
 - Block 00 reviewed and pushed by the owner (2026-12-22); PR to merge.
@@ -26,6 +27,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - **Block 03 — purchasing** on `feature/block-03-purchasing` (branched from `feature/block-02-catalog` at `8250cd2`, blocks 01–02 not yet reviewed, on the owner's request).
   Scope (mockups: purchase, purchase-done, opening-stock, suppliers): `purchases`, `purchase_lines`, `stock_movements` (+ enums); opening stock from the notebook; multi-line purchase with supplier, real cost, stock + weighted average cost, cost `price_history`; suppliers list; fill in block 02's deferred stock/supplier parts. Done when (December story): opening 1 Dec = 37 pieces, 5,300 at cost; P-0001 3 Dec = 5,950, stock iO9 5 / Ugreen 45, iO9 avg cost 950, price_history iO9 850 → 950 and none for Ugreen; a double-tapped confirm saves once; employees never get costs.
   Questions answered (see "Block 03 decisions"); a sub-agent builds it; the main session reviews.
+  Built; waiting for the owner's review and PR. Edge cases decided conservatively: see "Block 03: decisions I made — please confirm".
 
 ## Block 01 decisions (owner, 2026-12-22)
 1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
@@ -66,6 +68,20 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 13. New cost at or above the product's min/selling price: warning on the purchase (owner) and a "غيّر سعر البيع" link on the done page.
 14. Owner home: stock card (pieces + value at cost) and last-operations card arrive now, since the data exists.
 
+## Block 03: decisions I made — please confirm
+1. **Opening only for products with no movement yet.** A product that was already bought (or, later, sold) before its opening was entered can't get one; the screen lists it with a note, and a difference is fixed by the stock count (block 05).
+2. **Opening rows need a cost even with 0 pieces**; a row with 0 pieces and no cost is simply not saved (stays in the list). Cost 0 is allowed (like purchases). Supplier defaults to "مش فاكر".
+3. **Opening correction** = owner taps "صحّح" on a saved row; saved as an `adjustment` movement for the difference + a new opening cost row (reason "تصحيح الرصيد الافتتاحي"); the cache is set to the new values. Allowed until the product's first purchase or sale — a **cancelled** purchase also counts as a purchase (conservative).
+4. **Cancel**: reversal movements use type `purchase` with negative qty (source = the line). Refused if any product of the purchase has a later movement, or its cache isn't what the purchase left. The cost history gets a `manual` row back to the old cost ("إلغاء شراء P-0001"); when there was no old cost (first ever purchase), no row is added and the history shows the purchase row with "اتلغى". Cancelled purchases are left out of supplier counts / month total / cost comparisons; they still show (marked) in lists.
+5. **Duplicate submission**: the screen's id is the purchase id. Same id again from the same user → the saved purchase is returned (200); from another user → refused. On an error the screen keeps its id, so a retry can't save twice.
+6. **Employees with "شراء"** open only their own purchases (owner: all). Without "يشوف أسعار الشراء" the done page shows pieces and the total only (no unit cost, no line totals). The cost ≥ min/selling warning is shown to cost viewers; the "غيّر سعر البيع" link to the owner only.
+7. **New supplier from the purchase screen**: employees give a name only (the owner also an area); phone / notes / edit / deactivate are on the owner's page. Supplier limits: name 120, area 60, phone 30 (any text), notes 300 characters.
+8. **Stock counts**: "N قطعة في المحل" and the owner home pieces / value count negative stock as 0. Stock value = Σ pieces × average cost. Filter chips follow decision 11 (متوفر > 3); the mockup's chip counts treat متوفر as "has stock", so the numbers differ from the mockup.
+9. Same product picked again on the purchase screen: +1 on its line (decision 9). The server refuses a request with the same product on two lines.
+10. Limits: up to 200 lines per purchase, 100,000 pieces per line, total within 21,474,836.47 ج.م. (integer column).
+11. Price history page: cost line added to the chart (it was a selling-price chart); "المكسب في القطعة" and "لو اتباعت بأقل سعر" added (owner only, from average cost) since they need no sales.
+12. Owner home: last 6 operations (purchases and opening saves; an opening save = everything saved in one go). Low-stock alerts ("محتاج انتباهك") wait for block 05's alerts.
+
 ## Block 02: decisions I made — please confirm
 1. Employees given "يشوف أسعار الشراء والمكسب" also get cost fields and the last supplier (the block 01 cost rule, now covering the supplier too). The price history is the owner's only, whatever the permissions.
 2. "Similar product" compares the new name with existing names **and** second names; it also warns when an edit renames a product to an existing name.
@@ -80,6 +96,17 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 
 ## Notes for later blocks
 - Block 02 (done): products can have several barcodes. Mockups show one barcode field: add "add another barcode" on the product page, and when a scanned barcode is unknown offer "new product" or "add to an existing product". Search rules in `BUILD_PLAN.md` §2 (second name, Arabic letter normalising, no outside lookup).
+
+## Notes from block 03
+- **Ledger**: `stock_movements.source_id` = the purchase line (purchase and its cancel) or the opening's `price_history` row (opening and its corrections). Block 04 sales point at the sale line. A product's cost "events" (latest opening + purchases that weren't cancelled) feed "اشتريناه منين؟", supplier comparison and the supplier page (`src/server/ledger.ts`).
+- **Weighted average** lives in `src/shared/stock.ts` (`weightedAverage`, `Math.round` to whole piasters; negative stock counts as 0). Low stock: `LOW_STOCK_MAX = 3`, `stockLevel()`.
+- **Purchase lines keep the product's cache from before** (`on_hand_before`, `avg_cost_before`, `last_cost_before`, `last_supplier_id_before`, `cost_changed`) so a cancel is exact. Products are locked (`for update`) while a purchase, cancel or opening is saved.
+- **Cost fields** added to `COST_FIELDS`: `lastSupplierName`, `unitCost`, `lastCostBefore`, `lastSupplierNameBefore`, `costChanged`, `avgCostAfter`, `supplierPrices`. Movements on the product page carry quantities only.
+- **Block 04**: purchases paid "من الدرج" (`paid_from = drawer`, not cancelled) go into the daily close's cash out. Sales must write `stock_movements` (type sale, source = sale line) — a sale on a product also closes its purchase's cancel and its opening correction.
+- **Block 05**: stock-count adjustments must use a source other than an opening `price_history` row (the product page currently shows every adjustment as "تصحيح الرصيد الافتتاحي"); links to `history.html` ("سجل المنتج كله", supplier "كل العمليات") left out until then.
+- The purchase screen's camera button reuses the scan screen's camera; scanning or typing an unknown barcode offers the inline new product (with "يضيف منتجات").
+- `crypto.randomUUID` needs https, so the app makes the purchase id with `crypto.getRandomValues` (works over plain http on the phone too).
+- The owner's dev database got migration 0003 only; no data was added. Opening stock is entered through the app.
 
 ## Notes from block 02
 - **Scanning library:** `barcode-detector` 3.2.6 (a ponyfill of the browser's BarcodeDetector, using ZXing-C++ as WebAssembly, `zxing-wasm` 3.1.9). Android Chrome uses its own built-in BarcodeDetector; iPhone Safari (no built-in one) uses the library. Its `.wasm` (~960 KB, ~420 KB gzipped) is served by our app, not the library's default CDN, and only loads on the scan screen when needed. Block 04: add it to the offline cache.
