@@ -45,13 +45,14 @@ Conventions:
 erDiagram
   users ||--o{ sessions : has
   suppliers ||--o{ purchases : "sold us"
+  suppliers ||--o{ supplier_payments : "paid later"
   purchases ||--|{ purchase_lines : contains
   sales ||--|{ sale_lines : contains
   sales ||--o{ returns : "returned from"
   returns ||--|{ return_lines : contains
   sale_lines ||--o{ return_lines : "returned"
   stock_counts ||--|{ stock_count_lines : contains
-  products ||--o{ product_barcodes : "has"
+  products ||--|| product_barcodes : "has"
   products ||--o{ purchase_lines : ""
   products ||--o{ sale_lines : ""
   products ||--o{ stock_count_lines : ""
@@ -121,9 +122,12 @@ create table products (
 );
 create index products_name_idx on products (lower(name));
 
-create table product_barcodes (                  -- a product can have several barcodes (suppliers differ)
+-- Shop barcodes (owner, 2026-12-23): the server gives every new product one EAN-13 in the in-store range:
+-- "20" + the next number of shop_barcode_seq (10 digits) + check digit. No typed or supplier barcodes.
+create sequence shop_barcode_seq;
+create table product_barcodes (
   barcode    text primary key,                   -- one barcode belongs to one product only
-  product_id uuid not null references products,
+  product_id uuid not null unique references products,  -- one barcode per product
   created_by uuid not null references users,
   created_at timestamptz not null default now()
 );
@@ -152,9 +156,15 @@ create table purchases (
   purchased_on date not null,                    -- today, or a past date (stock already on the shelf); never future
   paid_from   paid_from not null,                -- drawer money counts in the daily close; past-dated = outside
   total       integer not null check (total >= 0),
+  paid_now    integer not null,                  -- paid when buying; total − paid_now is owed to the supplier (آجل)
+  due_on      date,                              -- optional day to pay the rest by; only when something is left
   note        text,
   created_by  uuid not null references users,
-  created_at  timestamptz not null default now()
+  created_at  timestamptz not null default now(),
+  cancelled_at timestamptz,                      -- the owner may cancel; never edited or deleted
+  cancelled_by uuid references users,
+  check (paid_now >= 0 and paid_now <= total),
+  check (due_on is null or paid_now < total)
 );
 
 create table purchase_lines (
@@ -162,8 +172,24 @@ create table purchase_lines (
   purchase_id uuid not null references purchases,
   product_id  uuid not null references products,
   qty         integer not null check (qty > 0),
-  unit_cost   integer not null check (unit_cost >= 0)
+  unit_cost   integer not null check (unit_cost >= 0),
+  -- the product's cache just before (on_hand, avg_cost, last_cost, last_supplier_id, cost_changed), so a
+  -- cancel puts it back exactly; and:
+  sell_price_before integer                      -- the selling price before, when this line set a new one; null = unchanged
 );
+
+create table supplier_payments (                 -- paying off what we owe a supplier (owner only)
+  id          uuid primary key,                  -- made on the device; same id = saved once
+  supplier_id uuid not null references suppliers,
+  amount      integer not null check (amount > 0),
+  paid_on     date not null,
+  paid_from   paid_from not null,                -- drawer payments count in that day's close
+  note        text,
+  created_by  uuid not null references users,
+  created_at  timestamptz not null default now()
+);
+-- Supplier balance = Σ total of purchases not cancelled − Σ paid_now of all purchases − Σ payments.
+-- Below 0 = a credit with the supplier (e.g. a paid purchase that was cancelled).
 
 -- Sales -------------------------------------------------------------------
 create table sales (
@@ -246,7 +272,8 @@ create table daily_closes (
   opening_float integer not null,                -- = previous close's float_left
   cash_sales    integer not null,                -- snapshot of the day's numbers
   cash_refunds  integer not null,
-  cash_out      integer not null,                -- purchases paid from the drawer
+  cash_out      integer not null,                -- drawer money paid out: paid_now of that day's drawer purchases
+                                                 -- (cancelled ones too) + drawer supplier_payments of that day
   expected      integer not null,                -- opening_float + cash_sales − cash_refunds − cash_out
   counted       integer not null,
   reason        text,                            -- required when counted ≠ expected
@@ -273,15 +300,16 @@ What each operation writes (one transaction each):
 | Operation | Rows written |
 |---|---|
 | Past-dated purchase (stock already on the shelf) | same as Purchase, with `purchased_on` in the past and paid from outside the drawer |
-| Purchase | `purchases` + `purchase_lines` + `stock_movements` (purchase) + `price_history` when the cost changed + `products` cache (on_hand, avg_cost, last_cost, last_supplier_id) |
+| Purchase | `purchases` (with `paid_now`, `due_on`) + `purchase_lines` + `stock_movements` (purchase) + `price_history` when the cost changed (and a sell row when the owner sets a new selling price on the line) + `products` cache (on_hand, avg_cost, last_cost, last_supplier_id, default_price) |
+| Supplier payment | `supplier_payments` |
 | Sale | `sales` + `sale_lines` (cost snapshot + flags) + `stock_movements` (sale, negative) + `products.on_hand` |
 | Return | `returns` + `return_lines` + `stock_movements` (return) **only for resellable** pieces + `products.on_hand`; the refund is cash out of the drawer |
 | Stock count confirm | `stock_counts.status` + `stock_movements` (adjustment) for each difference + `products.on_hand` |
-| Add barcode to a product | `product_barcodes` (refused if the barcode belongs to another product) |
+| New product | `products` + `product_barcodes` (the next shop barcode) |
 | Price edit | `products` prices + `price_history` (sell, source manual, reason) |
 | Daily close | `daily_closes` |
 
-**Search (block 02):** each device searches its own copy of the product list (instant, works offline). A product matches when the typed text is part of `name` or `alt_name` (case ignored; Arabic letters normalised: أ إ آ → ا, ة → ه, ى → ي) or equals one of its barcodes exactly. An unknown barcode is **not** looked up outside: the user adds it to an existing product or creates a new one.
+**Search (block 02):** each device searches its own copy of the product list (instant, works offline). A product matches when the typed text is part of `name` or `alt_name` (case ignored; Arabic letters normalised: أ إ آ → ا, ة → ه, ى → ي) or equals its barcode exactly. Products carry only our own shop barcodes (printed as 50 × 30 mm stickers from the product page, the products list, or a purchase: one per piece bought). An unknown barcode is **not** looked up outside: it shows "مش متسجل", and a user who may add products can create it (also from the sell screen, straight into the cart).
 
 Weighted average on purchase: `new_avg = (max(on_hand, 0) × avg_cost + qty × unit_cost) ÷ (max(on_hand, 0) + qty)`.
 
@@ -291,7 +319,9 @@ Costing: **weighted average** (formula above; sales copy `avg_cost` into `sale_l
 
 **Suppliers & price history:** every purchase has one supplier. What is already on the shelf when the app starts is entered as past-dated purchases (owner, 2026-12-23: no separate opening stock screen); reports count a purchase in the month of its `purchased_on`. A `price_history` row is added when a purchase line's unit cost differs from that product's last cost (with the supplier), and when the owner edits the selling price (with a reason). Product page shows the history (table + small chart), last price per supplier, and actual sold prices. Old sales and purchases keep their own prices.
 
-**Sales are never blocked.** A price below the selling price in force (no minimum price; owner, 2026-12-23), or selling more than recorded stock, is allowed: the app warns, saves the sale, and flags it for the owner (`sale_lines.below_list_price`, `sale_lines.stock_went_negative`). Negative stock is fixed by the next stock count.
+**Sales are never blocked.** A price below the selling price in force (no minimum price; owner, 2026-12-23), or selling more than recorded stock, is allowed: the app warns, saves the sale, and flags it for the owner (`sale_lines.below_list_price`, `sale_lines.stock_went_negative`). Every sale below the price is flagged, however small the difference (owner, 2026-12-24); flagged sales show in the owner's alerts (block 05) and in the reports (block 06). Negative stock is fixed by the next stock count.
+
+**Supplier credit (آجل, owner 2026-12-23):** the owner enters what was paid when buying and, if something is left, an optional day to pay it by; employees' purchases are always fully paid. The suppliers list shows each balance and what is overdue; "دفعنا له" records a payment from the drawer or from outside.
 
 **Offline and sync:**
 - Each device keeps a copy of the catalog, prices and stock in IndexedDB.
@@ -315,8 +345,8 @@ Each block ends with its acceptance gate from the design passing as automated te
 | 3 | **Purchasing** | Multi-line purchase, actual cost, stock + avg cost update | **Past-dated purchases** for stock already on the shelf (replaces an opening stock screen); **suppliers** list; supplier required ("مش فاكر" allowed on past-dated ones) |
 | 4 | **Sales** | Cart, negotiated price (warn + flag below the selling price, never block), stock deduction | **Cash only**; **daily close** (expected cash in drawer); **offline selling + sync** |
 | — | **🎯 Go live** | Server (VPS), domain, HTTPS, nightly backups; family starts using it | Paper as backup for the first weeks |
-| 5 | **Inventory control** | History, returns linked to sale, stock count, adjustments | — |
-| 6 | **Reporting** | Monthly report, closing inventory, employee activity, Excel export | **Daily summary** for owner |
+| 5 | **Inventory control** | History, returns linked to sale, stock count, adjustments | Owner **alerts** (sales below the selling price, past stock, count and close differences) |
+| 6 | **Reporting** | Monthly report, closing inventory, employee activity, Excel export | **Daily summary** for owner; **sales below the selling price** (who, how much below) |
 
 Later (not in v1): see "Ideas for later" in `PROGRESS.md`.
 
@@ -326,7 +356,7 @@ Later (not in v1): see "Ideas for later" in `PROGRESS.md`.
 
 The mockups and the tests use the same story. Expected numbers are the acceptance gates.
 
-Products: **Oral-B iO9** (barcode 4210201437963, price 1,200 → 1,250 on 10 Dec) · **Ugreen Tracker** (6957303861231, price 200) · **Braun Thermoscan 7** (4022167700124, price 850).
+Products: **Oral-B iO9** (price 1,200 → 1,250 on 10 Dec) · **Ugreen Tracker** (price 200) · **Braun Thermoscan 7** (price 850). Each gets a shop barcode (`20…`) when created; the supplier barcodes once used here are no longer stored.
 Suppliers: **النيل للإلكترونيات** (العتبة) · **مخزن الهدى** (الموسكي). Users: owner, أحمد محمد (employee), محمد عمر (employee).
 
 | Date | Event | Expected result |
@@ -350,7 +380,7 @@ Suppliers: **النيل للإلكترونيات** (العتبة) · **مخزن 
 - **No sale is ever blocked**: warn + flag for the owner instead.
 - **Offline**: works in the browser (service worker + IndexedDB); v1 scope in §2; offline login lasts 12 hours.
 - **Suppliers** required on every purchase; **price history** kept for cost and selling price.
-- Schema choices (owner, 2026-12-20): a product can have **several barcodes** (suppliers are chaotic), but one barcode never points to two products; **refunds come out of the drawer**; negative stock counts as 0 in the average-cost formula; receipt numbers **may skip**; **no separate activity log**; the owner can **mark alerts as seen**.
+- Schema choices (owner, 2026-12-20): ~~a product can have several barcodes~~ replaced 2026-12-23 by **one shop barcode per product, made by the app**; one barcode never points to two products; **refunds come out of the drawer**; negative stock counts as 0 in the average-cost formula; receipt numbers **may skip**; **no separate activity log**; the owner can **mark alerts as seen**.
 - Search (owner, 2026-12-20): Arabic letter variants count as the same; products get an optional **second name**; **no outside barcode lookup**.
 - The family pays for the server; hosting is set up at go-live.
 - Brand: **Direction 1 — Friendly neighbour (الدكان الطيب)**: Tomato / Aubergine / Sun / Peach, Marhey + Readex Pro, Egyptian Arabic voice (`mockups/01-brand-directions.html`).

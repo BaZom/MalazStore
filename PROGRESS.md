@@ -39,7 +39,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
   Doc conflicts found: the original design says "out-of-stock items are disabled" / "concurrent oversell prevented" — BUILD_PLAN (sales never blocked) wins; BUILD_PLAN §1 says hosting at block 04, §3/§5 say at go-live; Zod is listed but not used (requests are checked by hand in `src/server/body.ts`).
   Planned by a read-only sub-agent; the owner agreed to every recommendation (see "Block 04 decisions"), including the split. **04a** is built first by a sub-agent; the main session reviews.
   **04a built**, waiting for the owner's review: edge cases decided conservatively, see "Block 04a: decisions I made — please confirm". **04b** (offline + sync) is next on the same branch after the review.
-  **Owner adjustments** (items 1–16, 18) built on the same branch after 04a, waiting for the owner's review: see "Owner adjustments: decisions I made — please confirm". Item 17 (a day nobody closed) is still open; the close's day selection is unchanged. Not updated in `BUILD_PLAN.md` (only the minimum-price lines were changed, as asked): the barcode lines (§2 `product_barcodes` comment, the "Add barcode" row, "Search", the story's factory barcodes, "several barcodes" in the decisions), the `purchases.paid_now` / `due_on`, `supplier_payments` and `cash_out` lines — say if they should be brought in line.
+  **Owner adjustments** (items 1–16, 18) built on the same branch after 04a, waiting for the owner's review: see "Owner adjustments: decisions I made — please confirm". Item 17 (a day nobody closed) is still open; the close's day selection is unchanged. `BUILD_PLAN.md` brought in line on 2026-12-24 (owner: yes): shop barcodes, supplier credit (`paid_now`, `due_on`, `cancelled_at`, `supplier_payments`, balance, `cash_out`), below-price flags in alerts and reports.
 
 ## Block 01 decisions (owner, 2026-12-22)
 1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
@@ -140,7 +140,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - **API is ready for the offline queue**: `POST /api/sales {id, createdAt, cashReceived, lines:[{id, productId, qty, unitPrice, minPrice}]}` (`src/server/sales.ts`); the device makes every id and the sale time; the answer carries `products:[{id, onHand}]` to refresh the device copy. `sales.created_at` = sale time, `received_at` = when the server got it.
 - The sell cart is a normal draft (`malaz-draft:sale:<userId>`), cleared on logout. 04b's queue of unsent sales must live elsewhere so logout doesn't clear it (decision 12).
 - **Daily close numbers** come from one function, `drawerNumbers()` in `src/server/daily-close.ts` (close, preview, owner home). Block 05 fills `cashRefunds` there (now always 0). `onCairoDay()` there turns a Cairo day into a time range (uses the indexes).
-- **Flags for block 05 alerts**: `sale_lines.below_min_price`, `stock_went_negative`, `unit_cost = 0` (never bought, decision 14), `daily_closes` with counted ≠ expected, and sales whose Cairo day was already closed when they arrived (`received_at` after the close's `closed_at`, decision 10).
+- **Flags for block 05 alerts**: `sale_lines.below_list_price` (every sale below the price, owner 2026-12-24), `stock_went_negative`, `unit_cost = 0` (never bought, decision 14), `daily_closes` with counted ≠ expected, and sales whose Cairo day was already closed when they arrived (`received_at` after the close's `closed_at`, decision 10).
 - `costTotal` added to `COST_FIELDS` (sale line `unitCost` was already there).
 - Live check: the owner's dev database got migration 0005 only; no sale or close was saved there. The full sell → done → close flow was clicked through on a throwaway server using the test database.
 
@@ -264,6 +264,9 @@ Sell screen
 24. Employee deactivated with unsent sales on a device. [Sent under the employee's name when the owner logs in on that device.]
 25. Hosting and backups. [At go-live, not in block 04.]
 26. Split block 04 into 04a (online sales + daily close) and 04b (offline + sync). [Yes.]
+
+## Flags (owner, 2026-12-24)
+- Every sale below the selling price in force is flagged, however small the difference; a sale is never refused. The seller sees the warning while selling and on the done page (built); the owner sees the flagged sales in the alerts (block 05) and in the reports (block 06).
 
 ## Open questions (waiting for the owner)
 1. Repo is public — fine for now (owner, 2026-12-20); revisit before go-live.
