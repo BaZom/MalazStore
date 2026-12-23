@@ -24,13 +24,24 @@ export function Products({ me }: { me: Me }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockLevel | 'all'>('all');
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    api<{ products: Product[] }>('/api/products').then(
-      (r) => setProducts(r.products),
-      (err: unknown) => setLoadError(errorText(err)),
-    );
-  }, []);
+  // Loads the whole list. Also behind the refresh button, to show products added on another phone
+  // since this screen opened; the search text and filter stay as they are.
+  function load() {
+    setRefreshing(true);
+    api<{ products: Product[] }>('/api/products')
+      .then(
+        (r) => {
+          setProducts(r.products);
+          setLoadError(null);
+        },
+        (err: unknown) => setLoadError(errorText(err)),
+      )
+      .finally(() => setRefreshing(false));
+  }
+
+  useEffect(load, []);
 
   const matching = useMemo(() => (products ?? []).filter((p) => matchesSearch(p, query)), [products, query]);
   const found = filter === 'all' ? matching : matching.filter((p) => stockLevel(p.onHand) === filter);
@@ -63,6 +74,9 @@ export function Products({ me }: { me: Me }) {
             <Icon name="search" />
             <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="دوّر باسم المنتج أو الباركود" />
           </label>
+          <button type="button" className="icon-btn" onClick={load} disabled={refreshing} aria-label="حدّث القايمة" title="حدّث القايمة">
+            <Icon name="refresh" />
+          </button>
           <a className="icon-btn dark" href="/scan" aria-label="امسح باركود">
             <Icon name="barcode" />
           </a>
