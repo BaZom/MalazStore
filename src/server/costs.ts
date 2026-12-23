@@ -14,6 +14,8 @@ export const COST_FIELDS = [
   'costChanged',
   'avgCostAfter',
   'supplierPrices',
+  // block 04: sales (unitCost on sale lines is listed above)
+  'costTotal',
 ] as const;
 type CostField = (typeof COST_FIELDS)[number];
 

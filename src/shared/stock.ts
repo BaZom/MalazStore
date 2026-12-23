@@ -29,3 +29,6 @@ export function weightedAverage(onHand: number, avgCost: number, qty: number, un
 
 /** 1 → "P-0001" (numbers may skip). */
 export const purchaseNumber = (n: number) => `P-${String(n).padStart(4, '0')}`;
+
+/** 1 → "S-0001" (block 04; numbers may skip). */
+export const saleNumber = (n: number) => `S-${String(n).padStart(4, '0')}`;

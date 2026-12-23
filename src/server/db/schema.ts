@@ -156,6 +156,72 @@ export const stockMovements = pgTable(
   (t) => [check('stock_movements_qty_delta_check', sql`${t.qtyDelta} <> 0`), index('stock_movements_product_idx').on(t.productId, t.createdAt)],
 );
 
+// Block 04: sales and the daily close. A sale's id is made on the device (the same id twice = saved once)
+// and its time is the device's sale time (decision 8). The server sets each line's cost snapshot and flags;
+// flags never block a sale. Prices are never touched by a sale.
+export const sales = pgTable(
+  'sales',
+  {
+    id: uuid().primaryKey(), // made on the device; same id = same sale
+    number: serial().notNull().unique(), // S-0001, given when the server receives it (numbers may skip)
+    total: integer().notNull(),
+    cashReceived: integer().notNull(), // cash only in v1; never less than the total (decision 6, checked in code)
+    createdBy: uuid().notNull().references(() => users.id),
+    createdAt: timestamp({ withTimezone: true }).notNull(), // when it was sold (device time; the server's if > 10 min ahead)
+    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(), // when the server got it
+  },
+  (t) => [
+    check('sales_total_check', sql`${t.total} >= 0`),
+    check('sales_cash_received_check', sql`${t.cashReceived} >= 0`),
+    index('sales_created_at_idx').on(t.createdAt),
+    index('sales_created_by_idx').on(t.createdBy, t.createdAt),
+  ],
+);
+
+export const saleLines = pgTable(
+  'sale_lines',
+  {
+    id: uuid().primaryKey(), // made on the device
+    saleId: uuid().notNull().references(() => sales.id),
+    productId: uuid().notNull().references(() => products.id),
+    qty: integer().notNull(),
+    unitPrice: integer().notNull(), // the agreed price
+    unitCost: integer().notNull(), // products.avg_cost when the server saved it (0 = never bought, decision 14)
+    minPrice: integer().notNull(), // the minimum the device showed (decision 13)
+    onHandBefore: integer().notNull(), // server stock just before this line (decision 13)
+    belowMinPrice: boolean().notNull().default(false), // flag, never a block
+    stockWentNegative: boolean().notNull().default(false), // flag, never a block
+  },
+  (t) => [
+    check('sale_lines_qty_check', sql`${t.qty} > 0`),
+    check('sale_lines_unit_price_check', sql`${t.unitPrice} >= 0`),
+    unique('sale_lines_sale_product_unique').on(t.saleId, t.productId), // decision 4: one line per product
+    index('sale_lines_product_idx').on(t.productId),
+  ],
+);
+
+export const dailyCloses = pgTable(
+  'daily_closes',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    day: date().notNull().unique(), // Cairo day; one close per day, never edited (decision 19)
+    openingFloat: integer().notNull(), // = the latest earlier close's float_left (first close: typed in)
+    cashSales: integer().notNull(), // snapshot of the day's numbers
+    cashRefunds: integer().notNull(),
+    cashOut: integer().notNull(), // purchases paid from the drawer
+    expected: integer().notNull(), // opening_float + cash_sales − cash_refunds − cash_out
+    counted: integer().notNull(),
+    reason: text(), // required when counted ≠ expected
+    floatLeft: integer().notNull(), // stays in the drawer for tomorrow
+    closedBy: uuid().notNull().references(() => users.id),
+    closedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('daily_closes_counted_check', sql`${t.counted} >= 0`),
+    check('daily_closes_float_left_check', sql`${t.floatLeft} >= 0 and ${t.floatLeft} <= ${t.counted}`),
+  ],
+);
+
 // Block 01: login sessions. The id is the SHA-256 (hex) of the random token kept in the cookie,
 // so a leaked database never holds a usable session token.
 export const sessions = pgTable(

@@ -1,6 +1,8 @@
 // Shapes the purchasing API sends (block 03). Fields marked "costs" are missing for users who may not
 // see costs (owner decision 5): they are listed in COST_FIELDS (src/server/costs.ts).
 
+import type { HomeDrawer, TodaySales } from './sales.ts';
+
 export type PaidFrom = 'drawer' | 'outside';
 
 export const PAID_FROM_LABELS: Record<PaidFrom, string> = { outside: 'من برا الدرج', drawer: 'من الدرج' };
@@ -55,6 +57,8 @@ export type ProductMovement = {
   at: string; // a purchase's date (YYYY-MM-DD); otherwise when it was saved (ISO)
   purchaseId: string | null;
   purchaseNumber: number | null;
+  saleId: string | null; // block 04
+  saleNumber: number | null;
   byName: string;
 };
 
@@ -112,9 +116,14 @@ export type SupplierDetail = {
   purchases: { id: string; number: number; purchasedOn: string; total: number; paidFrom: PaidFrom; pieces: number; lines: { name: string; qty: number }[]; cancelled: boolean }[];
 };
 
-/** Owner home (decision 14). */
+/** Owner home (decision 14; block 04 decision 18 adds today's sales, the drawer and sales in the operations). */
 export type HomeSummary = {
   stock: { pieces: number; value: number; products: number };
-  // Purchases, latest entered first (sales join in block 04).
-  operations: { kind: 'purchase'; id: string; number: number; purchasedOn: string; byName: string; supplierName: string | null; names: string[]; pieces: number; total: number; cancelled: boolean }[];
+  today: TodaySales;
+  drawer: HomeDrawer;
+  // Purchases and sales, latest entered first.
+  operations: (
+    | { kind: 'purchase'; id: string; number: number; purchasedOn: string; byName: string; supplierName: string | null; names: string[]; pieces: number; total: number; cancelled: boolean }
+    | { kind: 'sale'; id: string; number: number; at: string; byName: string; names: string[]; pieces: number; total: number; flagged: boolean }
+  )[];
 };

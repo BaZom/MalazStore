@@ -1,0 +1,181 @@
+// Block 04: sales (BUILD_PLAN.md §2 "Sales are never blocked", "Offline and sync"). The device makes the
+// sale id, the line ids and the sale time, so a sale sent twice (double tap, retry, block 04b's queue) is
+// saved once. In one transaction: the sale, its lines with the server's cost snapshot (products.avg_cost;
+// 0 when never bought, decision 14) and flags (below the minimum the device showed; stock going below 0),
+// a negative `sale` stock movement per line, and products.on_hand. A sale never blocks, never changes a
+// price and never touches price_history. Employees open only their own sales and never see costs.
+import { Hono, type Context } from 'hono';
+import { asc, eq, inArray } from 'drizzle-orm';
+import type { Db } from './db/client.ts';
+import { products, saleLines, sales, stockMovements, users } from './db/schema.ts';
+import { fail, requirePermission, type AppEnv } from './auth.ts';
+import { hideCosts } from './costs.ts';
+import { isPiasters, isUniqueViolation, isUuid, isWhole, readBody, type Tx } from './body.ts';
+import type { Me } from '../shared/permissions.ts';
+import { formatMoney } from '../shared/money.ts';
+import { MAX_PIASTERS } from '../shared/products.ts';
+import { MAX_QTY } from '../shared/stock.ts';
+import { FUTURE_SLACK_MS, MAX_SALE_LINES, type SaleLineView, type SaleSaved, type SaleView } from '../shared/sales.ts';
+
+type Line = { id: string; productId: string; qty: number; unitPrice: number; minPrice: number };
+
+const notFound = (c: Context) => fail(c, 404, 'not_found', 'البيعة دي مش موجودة.');
+const idTaken = (c: Context) => fail(c, 409, 'id_taken', 'حصلت مشكلة. افتح بيعة جديدة وجرّب تاني.');
+
+/** The sale as saved, or undefined. Cost fields are stripped later for users who may not see costs. */
+async function loadSale(db: Db | Tx, id: string): Promise<(SaleView & { createdBy: string }) | undefined> {
+  const [s] = await db
+    .select({
+      id: sales.id,
+      number: sales.number,
+      total: sales.total,
+      cashReceived: sales.cashReceived,
+      createdAt: sales.createdAt,
+      receivedAt: sales.receivedAt,
+      createdBy: sales.createdBy,
+      createdByName: users.displayName,
+    })
+    .from(sales)
+    .innerJoin(users, eq(users.id, sales.createdBy))
+    .where(eq(sales.id, id));
+  if (!s) return undefined;
+
+  const lines: SaleLineView[] = await db
+    .select({
+      id: saleLines.id,
+      productId: saleLines.productId,
+      productName: products.name,
+      altName: products.altName,
+      category: products.category,
+      qty: saleLines.qty,
+      unitPrice: saleLines.unitPrice,
+      minPrice: saleLines.minPrice,
+      onHand: products.onHand,
+      belowMinPrice: saleLines.belowMinPrice,
+      stockWentNegative: saleLines.stockWentNegative,
+      unitCost: saleLines.unitCost,
+    })
+    .from(saleLines)
+    .innerJoin(products, eq(products.id, saleLines.productId))
+    .where(eq(saleLines.saleId, id))
+    .orderBy(asc(products.name));
+
+  return {
+    ...s,
+    createdAt: s.createdAt.toISOString(),
+    receivedAt: s.receivedAt.toISOString(),
+    lines,
+    costTotal: lines.reduce((sum, l) => sum + l.qty * l.unitCost!, 0),
+  };
+}
+
+/** Reads the lines; an Arabic message when one isn't valid. */
+function readLines(value: unknown): Line[] | string {
+  if (!Array.isArray(value) || value.length === 0) return 'ضيف منتج واحد على الأقل.';
+  if (value.length > MAX_SALE_LINES) return `البيعة الواحدة لحد ${MAX_SALE_LINES} منتج.`;
+  const lines: Line[] = [];
+  for (const v of value as Record<string, unknown>[]) {
+    if (!v || typeof v !== 'object' || !isUuid(v.id) || !isUuid(v.productId)) return 'البيانات مش مظبوطة.';
+    if (!isWhole(v.qty, 1, MAX_QTY)) return 'الكمية لازم تكون رقم صحيح من 1 وطالع.';
+    if (!isPiasters(v.unitPrice)) return 'اكتب سعر القطعة (صفر أو أكتر).';
+    if (!isPiasters(v.minPrice)) return 'البيانات مش مظبوطة.';
+    if (lines.some((l) => l.productId === v.productId)) return 'نفس المنتج متكرر في البيعة. خليه في سطر واحد.';
+    if (lines.some((l) => l.id === v.id)) return 'البيانات مش مظبوطة.';
+    lines.push({ id: v.id, productId: v.productId, qty: v.qty, unitPrice: v.unitPrice, minPrice: v.minPrice });
+  }
+  return lines;
+}
+
+/** Decision 9: the device's sale time, unless it is more than 10 minutes ahead of the server (then now). */
+function saleTime(value: unknown, now = new Date()): Date | null {
+  if (typeof value !== 'string') return null;
+  const t = new Date(value);
+  if (Number.isNaN(t.getTime())) return null;
+  return t.getTime() - now.getTime() > FUTURE_SLACK_MS ? now : t;
+}
+
+export function saleRoutes(db: Db) {
+  const app = new Hono<AppEnv>();
+  app.use('*', requirePermission('sell'));
+
+  const viewFor = (user: Me, s: SaleView & { createdBy: string }): SaleView => {
+    const { createdBy: _, ...rest } = s;
+    return { ...(hideCosts(user, rest) as SaleView), lines: s.lines.map((l) => hideCosts(user, l) as SaleLineView) };
+  };
+  const mayView = (user: Me, s: { createdBy: string }) => user.role === 'owner' || s.createdBy === user.id;
+  const stockOf = (s: SaleView) => s.lines.map((l) => ({ id: l.productId, onHand: l.onHand }));
+
+  app.post('/', async (c) => {
+    const user = c.get('user');
+    const body = await readBody(c);
+    if (!body || !isUuid(body.id)) return fail(c, 400, 'invalid_body', 'البيانات مش مظبوطة.');
+    const id = body.id;
+
+    // The same sale sent again: answer with the saved one (another user's id is refused).
+    const saved = await loadSale(db, id);
+    if (saved) {
+      if (saved.createdBy !== user.id) return idTaken(c);
+      const answer: SaleSaved = { sale: viewFor(user, saved), products: stockOf(saved), repeated: true };
+      return c.json(answer);
+    }
+
+    const createdAt = saleTime(body.createdAt);
+    if (!createdAt) return fail(c, 400, 'invalid_time', 'وقت البيعة مش مظبوط.');
+    if (!isPiasters(body.cashReceived)) return fail(c, 400, 'invalid_cash', 'اكتب استلمت كام من الزبون.');
+    const cashReceived = body.cashReceived;
+    const lines = readLines(body.lines);
+    if (typeof lines === 'string') return fail(c, 400, 'invalid_lines', lines);
+    const total = lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
+    if (total > MAX_PIASTERS) return fail(c, 400, 'invalid_lines', 'إجمالي البيعة كبير قوي. قسّمها على أكتر من بيعة.');
+    // Decision 6: no credit; lower the price instead.
+    if (cashReceived < total) return fail(c, 400, 'cash_short', `المبلغ ناقص ${formatMoney(total - cashReceived)}. الإجمالي ${formatMoney(total)}.`);
+    const found = await db.select({ id: products.id }).from(products).where(inArray(products.id, lines.map((l) => l.productId)));
+    if (found.length !== lines.length) return fail(c, 400, 'unknown_product', 'فيه منتج مش موجود. حدّث الصفحة وجرّب تاني.');
+
+    let created: boolean;
+    try {
+      created = await db.transaction(async (tx) => {
+        const [inserted] = await tx.insert(sales).values({ id, total, cashReceived, createdBy: user.id, createdAt }).onConflictDoNothing().returning({ id: sales.id });
+        if (!inserted) return false; // saved a moment ago by the same request sent twice
+        // Lock the products in a fixed order: two sales of the same product never lose an update (stock may go below 0).
+        const locked = await tx.select().from(products).where(inArray(products.id, lines.map((l) => l.productId))).orderBy(asc(products.id)).for('update');
+        for (const line of lines) {
+          const p = locked.find((x) => x.id === line.productId)!;
+          await tx.insert(saleLines).values({
+            id: line.id,
+            saleId: id,
+            productId: p.id,
+            qty: line.qty,
+            unitPrice: line.unitPrice,
+            unitCost: p.avgCost,
+            minPrice: line.minPrice,
+            onHandBefore: p.onHand,
+            belowMinPrice: line.unitPrice < line.minPrice,
+            stockWentNegative: p.onHand - line.qty < 0,
+          });
+          await tx.insert(stockMovements).values({ productId: p.id, type: 'sale', qtyDelta: -line.qty, unitCost: p.avgCost, sourceId: line.id, createdBy: user.id });
+          await tx.update(products).set({ onHand: p.onHand - line.qty }).where(eq(products.id, p.id));
+        }
+        return true;
+      });
+    } catch (e) {
+      if (isUniqueViolation(e)) return idTaken(c); // a line id that another sale already used
+      throw e;
+    }
+
+    const sale = (await loadSale(db, id))!;
+    if (!created && sale.createdBy !== user.id) return idTaken(c);
+    const answer: SaleSaved = { sale: viewFor(user, sale), products: stockOf(sale), repeated: !created };
+    return c.json(answer, created ? 201 : 200);
+  });
+
+  app.get('/:id', async (c) => {
+    const user = c.get('user');
+    const id = c.req.param('id');
+    const s = isUuid(id) ? await loadSale(db, id) : undefined;
+    if (!s || !mayView(user, s)) return notFound(c);
+    return c.json({ sale: viewFor(user, s) });
+  });
+
+  return app;
+}

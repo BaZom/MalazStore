@@ -132,7 +132,7 @@ describe('purchase P-0003, 3 Dec (today)', () => {
 
     const home = await json<HomeSummary>(await call(owner, '/api/home'));
     expect(home.stock).toMatchObject({ pieces: 52, value: EGP(5_300 + 5_950) });
-    expect(home.operations.map((o) => [o.number, o.purchasedOn])).toEqual([[3, TODAY], [2, LAST_MONTH_END], [1, LAST_MONTH_END]]);
+    expect(home.operations.map((o) => [o.number, o.kind === 'purchase' && o.purchasedOn])).toEqual([[3, TODAY], [2, LAST_MONTH_END], [1, LAST_MONTH_END]]);
 
     // Supplier page: this month = P-0003 only (the 30 Nov purchase is last month's).
     const nile = await json<SupplierDetail>(await call(owner, `/api/suppliers/${id['النيل للإلكترونيات']}`));

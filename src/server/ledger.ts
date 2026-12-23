@@ -1,9 +1,9 @@
 // Reading the stock and cost ledgers (block 03): where each product's cost came from and its stock
-// movements. Writing happens in purchases.ts. Rows from the removed opening-stock screen (owner review
+// movements (block 04: sales show their S-number and sale time). Writing happens in purchases.ts and sales.ts. Rows from the removed opening-stock screen (owner review
 // 2026-12-23) are still read and shown as "رصيد افتتاحي".
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { priceHistory, purchaseLines, purchases, stockMovements, suppliers, users } from './db/schema.ts';
+import { priceHistory, purchaseLines, purchases, saleLines, sales, stockMovements, suppliers, users } from './db/schema.ts';
 import type { ProductMovement, SupplierPrice } from '../shared/purchasing.ts';
 import type { Tx } from './body.ts';
 
@@ -90,11 +90,16 @@ export async function productMovements(db: Db, productId: string, limit = 8): Pr
       purchaseId: purchases.id,
       purchaseNumber: purchases.number,
       purchasedOn: purchases.purchasedOn,
+      saleId: sales.id,
+      saleNumber: sales.number,
+      soldAt: sales.createdAt,
     })
     .from(stockMovements)
     .innerJoin(users, eq(users.id, stockMovements.createdBy))
     .leftJoin(purchaseLines, eq(purchaseLines.id, stockMovements.sourceId))
     .leftJoin(purchases, eq(purchases.id, purchaseLines.purchaseId))
+    .leftJoin(saleLines, eq(saleLines.id, stockMovements.sourceId))
+    .leftJoin(sales, eq(sales.id, saleLines.saleId))
     .where(eq(stockMovements.productId, productId))
     .orderBy(desc(stockMovements.createdAt), desc(stockMovements.qtyDelta))
     .limit(limit);
@@ -104,9 +109,11 @@ export async function productMovements(db: Db, productId: string, limit = 8): Pr
     id: r.id,
     kind: r.type === 'purchase' ? (r.qty < 0 ? 'purchase_cancel' : 'purchase') : r.type === 'adjustment' && r.purchaseId === null ? 'opening_fix' : r.type,
     qty: r.qty,
-    at: r.type === 'purchase' && r.qty > 0 && r.purchasedOn ? r.purchasedOn : r.at.toISOString(),
+    at: r.type === 'purchase' && r.qty > 0 && r.purchasedOn ? r.purchasedOn : (r.soldAt ?? r.at).toISOString(),
     purchaseId: r.purchaseId,
     purchaseNumber: r.purchaseNumber,
+    saleId: r.saleId,
+    saleNumber: r.saleNumber,
     byName: r.byName,
   }));
 }

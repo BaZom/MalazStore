@@ -15,5 +15,5 @@ export function connectTestDb() {
 
 /** Empties every table, keeping the schema. */
 export async function clearTables(db: ReturnType<typeof createDb>) {
-  await db.execute(sql`truncate table sessions, stock_movements, purchase_lines, purchases, price_history, product_barcodes, products, suppliers, users restart identity cascade`);
+  await db.execute(sql`truncate table sessions, daily_closes, sale_lines, sales, stock_movements, purchase_lines, purchases, price_history, product_barcodes, products, suppliers, users restart identity cascade`);
 }

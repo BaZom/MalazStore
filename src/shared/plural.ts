@@ -77,3 +77,17 @@ export function times(n: number): string {
       return `${n} مرة`;
   }
 }
+
+/** Number of sales: بيعة واحدة، بيعتين، 3 بيعات، 11 بيعة. */
+export function salesCount(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'بيعة واحدة';
+    case 'two':
+      return 'بيعتين';
+    case 'few':
+      return `${n} بيعات`;
+    default:
+      return `${n} بيعة`;
+  }
+}
