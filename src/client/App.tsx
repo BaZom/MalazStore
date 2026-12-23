@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
-import type { Me } from '../shared/permissions.ts';
+import { can, type Me } from '../shared/permissions.ts';
 import { api, ApiError, logout, takeLoggedOutNotice } from './api.ts';
 import { Icon } from './Icon.tsx';
 import { initials } from './names.ts';
-import { bottomNav, mayOpen, screen, sideNav, type Screen } from './nav.ts';
+import { backPath, bottomNav, mayOpen, navPath, productRoute, screen, sideNav, type Screen } from './nav.ts';
 import { Login } from './pages/Login.tsx';
 import { Home } from './pages/Home.tsx';
 import { Employees } from './pages/Employees.tsx';
 import { More } from './pages/More.tsx';
+import { Products } from './pages/Products.tsx';
+import { ProductPage } from './pages/Product.tsx';
+import { ProductForm } from './pages/ProductForm.tsx';
+import { PriceHistory } from './pages/PriceHistory.tsx';
+import { Scan } from './pages/Scan.tsx';
 
 type State = { status: 'loading' } | { status: 'in'; me: Me } | { status: 'out'; notice: string | null } | { status: 'error'; message: string };
 
@@ -44,14 +49,16 @@ export function App() {
 
 const today = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+const here = () => window.location.pathname + window.location.search;
+
 /**
- * The current path. Clicks on the app's own links change it without reloading the page,
- * so moving between screens doesn't blank the page (no router library needed).
+ * The current path and query (e.g. /products/new?barcode=…). Clicks on the app's own links change it
+ * without reloading the page, so moving between screens doesn't blank the page (no router library needed).
  */
-function usePath() {
-  const [path, setPath] = useState(window.location.pathname);
+function useLocation() {
+  const [location, setLocation] = useState(here);
   useEffect(() => {
-    const onPopState = () => setPath(window.location.pathname);
+    const onPopState = () => setLocation(here());
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const link = (e.target as Element | null)?.closest?.('a');
@@ -59,9 +66,10 @@ function usePath() {
       const url = new URL(link.href);
       if (url.origin !== window.location.origin) return;
       e.preventDefault();
-      if (url.pathname === window.location.pathname) return;
-      window.history.pushState(null, '', url.pathname);
-      setPath(url.pathname);
+      const to = url.pathname + url.search;
+      if (to === here()) return;
+      window.history.pushState(null, '', to);
+      setLocation(to);
       window.scrollTo(0, 0);
     };
     window.addEventListener('popstate', onPopState);
@@ -71,15 +79,18 @@ function usePath() {
       document.removeEventListener('click', onClick);
     };
   }, []);
-  return path;
+  return location;
 }
 
 function Shell({ me }: { me: Me }) {
-  const path = usePath();
+  const location = useLocation();
+  const path = location.split('?')[0]!;
+  const lit = navPath(path);
+  const back = backPath(path);
   const bottom = bottomNav(me);
-  const onBottom = bottom.some((s) => s.path === path);
+  const onBottom = bottom.some((s) => s.path === lit);
   const role = me.role === 'owner' ? 'المالك' : 'موظف';
-  const narrow = path === '/more' || (path === '/' && me.role === 'employee'); // as in the mockups
+  const narrow = path === '/more' || path === '/scan' || (path === '/' && me.role === 'employee'); // as in the mockups
 
   return (
     <div className="app">
@@ -92,7 +103,7 @@ function Shell({ me }: { me: Me }) {
           s === 'sep' ? (
             <div key={`sep-${i}`} className="side-sep" />
           ) : (
-            <a key={s.path} className={`side-link${s.path === path ? ' on' : ''}`} href={s.path} aria-current={s.path === path ? 'page' : undefined}>
+            <a key={s.path} className={`side-link${s.path === lit ? ' on' : ''}`} href={s.path} aria-current={s.path === path ? 'page' : undefined}>
               <Icon name={s.icon} />
               <span>{s.label}</span>
             </a>
@@ -115,6 +126,11 @@ function Shell({ me }: { me: Me }) {
 
       <div className="main">
         <header className="topbar">
+          {back && (
+            <a className="back" href={back} aria-label="رجوع">
+              <Icon name="back" />
+            </a>
+          )}
           <a className="brand" href="/">
             <span className="logo-bubble" style={{ fontSize: 15 }}>ملاذ</span>
             <span>ملاذ ستور</span>
@@ -127,12 +143,12 @@ function Shell({ me }: { me: Me }) {
         </header>
 
         <main className={`page${narrow ? ' narrow-page' : ''}`}>
-          <Page path={path} me={me} />
+          <Page key={location} path={path} me={me} />
         </main>
 
         <nav className="bottom-nav" aria-label="التنقل" style={{ ['--n' as string]: bottom.length }}>
           {bottom.map((s) => {
-            const on = s.path === path || (s.path === '/more' && !onBottom);
+            const on = s.path === lit || (s.path === '/more' && !onBottom);
             return (
               <a key={s.path} href={s.path} className={`${s.path === '/sell' ? 'sell-tab ' : ''}${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
                 <Icon name={s.icon} size={22} />
@@ -147,12 +163,25 @@ function Shell({ me }: { me: Me }) {
 }
 
 function Page({ path, me }: { path: string; me: Me }) {
+  const product = productRoute(path);
+  if (product) {
+    if (product.kind === 'history' && me.role !== 'owner') return <Message title="تاريخ الأسعار" text="الصفحة دي لصاحب المحل بس." />;
+    if ((product.kind === 'new' || product.kind === 'edit') && !can(me, 'addProducts')) {
+      return <Message title="المنتجات" text="مش مسموحلك تضيف أو تعدّل منتجات. كلّم صاحب المحل." />;
+    }
+    if (product.kind === 'new') return <ProductForm me={me} />;
+    if (product.kind === 'edit') return <ProductForm me={me} id={product.id} />;
+    if (product.kind === 'history') return <PriceHistory id={product.id} />;
+    return <ProductPage me={me} id={product.id} />;
+  }
   const s = screen(path, me);
   if (!s) return <Message title="الصفحة دي مش موجودة" text="ارجع للرئيسية وكمّل من هناك." />;
   if (!mayOpen(path, me)) return <Message title={s.label} text="الصفحة دي لصاحب المحل بس." />;
   if (path === '/') return <Home me={me} />;
   if (path === '/employees') return <Employees />;
   if (path === '/more') return <More me={me} />;
+  if (path === '/products') return <Products me={me} />;
+  if (path === '/scan') return <Scan me={me} />;
   return <Placeholder screen={s} />;
 }
 

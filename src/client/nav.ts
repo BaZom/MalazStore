@@ -71,3 +71,33 @@ export function mayOpen(path: string, me: Me): boolean {
   if (me.role === 'owner') return true;
   return path === '/scan' || path === '/more' || sideNav(me).some((s) => s !== 'sep' && s.path === path);
 }
+
+/** Product screens under /products: new, a product, its edit form, its price history. */
+export type ProductRoute = { kind: 'new' } | { kind: 'detail' | 'edit' | 'history'; id: string };
+
+export function productRoute(path: string): ProductRoute | null {
+  if (path === '/products/new') return { kind: 'new' };
+  const m = /^\/products\/([0-9a-f-]{36})(?:\/(edit|history))?$/i.exec(path);
+  if (!m) return null;
+  return { kind: (m[2] as 'edit' | 'history' | undefined) ?? 'detail', id: m[1]! };
+}
+
+/** The menu entry that is lit: product screens and scanning belong to "المنتجات" (as in the mockups). */
+export function navPath(path: string): string {
+  return path === '/scan' || path.startsWith('/products/') ? '/products' : path;
+}
+
+/** Where the topbar's back arrow goes (mockups: data-back), or null for top-level screens. */
+export function backPath(path: string): string | null {
+  if (path === '/scan' || path === '/products/new') return '/products';
+  const r = productRoute(path);
+  if (!r || r.kind === 'new') return null;
+  return r.kind === 'detail' ? '/products' : `/products/${r.id}`;
+}
+
+/** Moves to another screen without reloading (App listens to popstate). */
+export function navigate(to: string) {
+  window.history.pushState(null, '', to);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  window.scrollTo(0, 0);
+}

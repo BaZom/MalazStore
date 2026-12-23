@@ -22,6 +22,10 @@ const PATHS = {
   download: 'M12 3v12 M7 10l5 5 5-5 M4 21h16',
   lock: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4',
   file: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z M14 3v5h5 M9 13h6M9 17h6',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M21 21l-4.35-4.35',
+  back: 'M5 12h14 M13 6l6 6-6 6',
+  edit: 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  x: 'M18 6L6 18M6 6l12 12',
 } as const;
 
 export type IconName = keyof typeof PATHS;

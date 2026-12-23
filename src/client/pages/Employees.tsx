@@ -1,9 +1,10 @@
 // mockups/employees.html — owner only: accounts, permissions, password reset, deactivate (never delete).
 import { useEffect, useState, type FormEvent } from 'react';
 import { MIN_PASSWORD_LENGTH, passwordProblem, PERMISSIONS, type Employee, type Permission, type Permissions } from '../../shared/permissions.ts';
-import { api, ApiError } from '../api.ts';
+import { api } from '../api.ts';
 import { Icon } from '../Icon.tsx';
 import { firstName, initials } from '../names.ts';
+import { errorText, NoticeBox, type Notice } from '../ui.tsx';
 
 const LABELS: Record<Permission, [string, string]> = {
   sell: ['يسجّل بيع', 'يبيع ويحدد السعر مع الزبون'],
@@ -19,9 +20,6 @@ const LABELS: Record<Permission, [string, string]> = {
 const DEFAULT_PERMISSIONS: Permissions = { sell: true, dailyClose: true, purchase: false, addProducts: false, return: false, stockCount: false, viewCosts: false };
 
 const PASSWORD_HINT = `${MIN_PASSWORD_LENGTH} حروف أو أرقام على الأقل.`;
-
-type Notice = { kind: 'ok' | 'bad'; text: string } | null;
-const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'حصلت مشكلة. جرّب تاني.');
 
 export function Employees() {
   const [employees, setEmployees] = useState<Employee[] | null>(null);
@@ -285,16 +283,6 @@ function PermissionSwitches({ value, onChange }: { value: Permissions; onChange:
           <input type="checkbox" checked={value[p]} onChange={(e) => onChange({ ...value, [p]: e.target.checked })} />
         </label>
       ))}
-    </div>
-  );
-}
-
-function NoticeBox({ notice }: { notice: Notice }) {
-  if (!notice) return null;
-  return (
-    <div className={`alert ${notice.kind === 'ok' ? 'a-ok' : 'a-bad'}`} role={notice.kind === 'bad' ? 'alert' : 'status'}>
-      <Icon name={notice.kind === 'ok' ? 'check' : 'alert'} size={18} />
-      <span>{notice.text}</span>
     </div>
   );
 }

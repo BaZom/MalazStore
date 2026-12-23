@@ -35,3 +35,31 @@ export function minutes(n: number): string {
       return `${n} دقيقة`;
   }
 }
+
+/** Number of products: منتج واحد، منتجين، 3 منتجات، 11 منتج. */
+export function productCount(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'منتج واحد';
+    case 'two':
+      return 'منتجين';
+    case 'few':
+      return `${n} منتجات`;
+    default:
+      return `${n} منتج`;
+  }
+}
+
+/** Number of price changes: تغيير واحد، تغييرين، 3 تغييرات، 11 تغيير. */
+export function changeCount(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'تغيير واحد';
+    case 'two':
+      return 'تغييرين';
+    case 'few':
+      return `${n} تغييرات`;
+    default:
+      return `${n} تغيير`;
+  }
+}

@@ -3,10 +3,13 @@
 export class ApiError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string, message: string) {
+  /** The whole error body, for errors that carry more (e.g. the product a barcode belongs to). */
+  data: Record<string, unknown>;
+  constructor(status: number, code: string, message: string, data: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -25,7 +28,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
   if (!res.ok) {
-    const error = new ApiError(res.status, data.error ?? 'error', data.message ?? 'حصلت مشكلة. جرّب تاني.');
+    const error = new ApiError(res.status, data.error ?? 'error', data.message ?? 'حصلت مشكلة. جرّب تاني.', data);
     // Session ended (logged out elsewhere, deactivated, password changed): back to the login page.
     if (res.status === 401 && path !== '/api/login' && path !== '/api/me') {
       sessionStorage.setItem(LOGGED_OUT_NOTICE, error.message);
