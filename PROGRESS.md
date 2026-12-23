@@ -25,7 +25,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 
 - **Block 03 — purchasing** on `feature/block-03-purchasing` (branched from `feature/block-02-catalog` at `8250cd2`, blocks 01–02 not yet reviewed, on the owner's request).
   Scope (mockups: purchase, purchase-done, opening-stock, suppliers): `purchases`, `purchase_lines`, `stock_movements` (+ enums); opening stock from the notebook; multi-line purchase with supplier, real cost, stock + weighted average cost, cost `price_history`; suppliers list; fill in block 02's deferred stock/supplier parts. Done when (December story): opening 1 Dec = 37 pieces, 5,300 at cost; P-0001 3 Dec = 5,950, stock iO9 5 / Ugreen 45, iO9 avg cost 950, price_history iO9 850 → 950 and none for Ugreen; a double-tapped confirm saves once; employees never get costs.
-  Work plan: questions below first; then a sub-agent builds it; the main session reviews.
+  Questions answered except 9 (see "Block 03 decisions"); then a sub-agent builds it; the main session reviews.
 
 ## Block 01 decisions (owner, 2026-12-22)
 1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
@@ -50,7 +50,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 11. (Not answered; follows the block 01 home rule) stock, supplier, last operations and sold prices are added with blocks 03–05, no fake zeros.
 12. Open: rough number of products (doesn't block the build).
 
-## Block 03 questions (waiting for the owner)
+## Block 03 decisions (owner, 2026-12-23) — all as suggested except 9, still open
 1. Opening stock: owner only, once per product; the screen lists products without an opening yet. Correcting a wrong opening: owner may redo it while that product has no purchase or sale yet (written as a correction, old entry kept).
 2. Opening with 0 pieces (iO9): saves last cost + supplier (cost history row, avg cost = that cost), no stock movement.
 3. Opening rows with pieces need a cost; supplier may be "مش فاكر" (no supplier).
@@ -59,7 +59,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 6. Adding a supplier or product from inside the purchase screen opens a small form on the same screen (lines kept). New supplier by name: anyone who may purchase. New product: needs "يضيف منتجات". Full supplier management stays owner only.
 7. "الفلوس اتدفعت منين؟": anyone who purchases may pick either; default "من برا الدرج" as in the mockup.
 8. Purchase date is always now; old paper purchases go into the opening stock instead.
-9. Same product added twice to one purchase: goes to its existing line.
+9. (Open — owner asked what opening stock is; re-asked) Same product added twice to one purchase: goes to its existing line.
 10. Unit cost 0 allowed (free sample) with a warning. Average cost rounded to whole piasters.
 11. Low stock ("قليل"): one shop-wide number, 3 pieces or fewer; per-product limits later.
 12. Suppliers: name required (area, phone, notes optional); same name after normalising refused; owner can deactivate (hidden from new purchases, history kept); never deleted.
