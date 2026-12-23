@@ -30,6 +30,13 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
   Questions answered (see "Block 03 decisions" and "Block 03 rework"); a sub-agent builds it; the main session reviews.
   Built, reviewed by the owner, reworked; waiting for the owner's second review and PR. Edge cases decided conservatively: see "Block 03: decisions I made — please confirm".
 
+- **Block 04 — sales** on `feature/block-04-sales` (branched from `feature/block-03-purchasing` at `f5c8cdd`, blocks 01–03 not yet reviewed, on the owner's request).
+  Scope (mockups: sell, sale-done, daily-close; the shell's online/offline chip and banner): migration 0005 (`sales`, `sale_lines`, `daily_closes`), cart with an agreed price per line (warn + flag below the minimum and past stock, never block), stock movements per sale line with the server's cost snapshot, the daily close (expected cash = opening float + cash sales − refunds − drawer-paid purchases), offline selling + sync (service worker, device copy, queue, 12-hour offline login, self-hosted fonts, cached scanner wasm). Not here: returns, alerts, history (block 05), reports (block 06).
+  Done when (December story): S-0001 by أحمد, iO9 2 × 1,100, cash 2,200 → iO9 stock 3, cost snapshot 1,900, no flags, iO9 price still 1,200; close on 5 Dec: 500 + 2,200 = 2,700 expected, 2,700 counted → difference 0, hand over 2,200, leave 500; a sale sent twice saves once; below-minimum and past-stock sales are saved and flagged; two sales of the last piece at once are both saved (stock −1, no lost update); employees never get costs.
+  Proposed split: **04a** online sales + daily close (all money logic and the tests), then **04b** offline + sync (needs `vite-plugin-pwa`, `workbox-window`, `dexie`, as BUILD_PLAN §1 says). The sale id and sale time are sent by the device from 04a, so 04b doesn't change the API.
+  Doc conflicts found: the original design says "out-of-stock items are disabled" / "concurrent oversell prevented" — BUILD_PLAN (sales never blocked) wins; BUILD_PLAN §1 says hosting at block 04, §3/§5 say at go-live; Zod is listed but not used (requests are checked by hand in `src/server/body.ts`).
+  Planned by a read-only sub-agent; waiting for the owner's answers to "Block 04 questions".
+
 ## Block 01 decisions (owner, 2026-12-22)
 1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
 2. Forgotten password: the owner resets an employee's password; the owner's own is reset by a server command.
@@ -148,6 +155,34 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - Fonts load from Google for now; self-host them in block 04 for offline.
 - Node 26 runs the TypeScript server directly (no build step for the server).
 - `npm audit`: 4 moderate warnings, all inside drizzle-kit's dev tooling (old esbuild); not shipped to the app.
+
+## Block 04 questions (waiting for the owner) — recommendation in brackets
+1. Opening float on the very first close. [The first close asks for it; after that it is the previous close's "float left".]
+2. A wrong sale before returns exist (block 05). [No cancel in 04; returns come in block 05.]
+3. Discount on the whole cart. [No, price per line only, as in the mockup.]
+4. Same product twice in one cart at two prices. [No; picking it again adds 1 to its line.]
+5. Price 0 (a gift). [Allowed, flagged as below the minimum.]
+6. Cash received less than the total. [Refused ("المبلغ ناقص"); lower the price instead.]
+7. Employees see the minimum price and the warning while selling. [Yes, as in the mockup.]
+8. Which day a sale belongs to. [The Cairo day of the device's sale time, even if sent the next day.]
+9. Device clock in the future. [More than 10 minutes ahead → the server's time is used.]
+10. Offline sale arriving after its day was closed. [Saved, keeps its day, the close isn't changed; the owner is alerted in block 05.]
+11. How long unsent sales may wait. [No limit; a warning after 24 hours.]
+12. Logout with unsent sales. [Warn; they stay on the device and are sent at that user's next login.]
+13. Minimum price checked at sale time, and stock-before kept for alerts. [Yes: add `sale_lines.min_price` and `on_hand_before`.]
+14. Selling a product that was never bought (average cost 0). [Cost snapshot 0, flagged for the owner.]
+15. Who may close the day. [Owner + employees with "يقفل اليوم"; they see the expected amount (cash, not cost).]
+16. A day with no close. [Allowed; the next close's float comes from the latest close.]
+17. Shop open past midnight. [Before 6 am, the close defaults to yesterday if it isn't closed.]
+18. Home cards now. [Owner: today's sales, expected in the drawer, sales in last operations; profit waits for block 06. Employee: my sales today.]
+19. Fixing a saved close. [Never edited; explain it in the next close's reason.]
+20. Two people closing at the same moment. [The first is saved; the second sees it.]
+21. Closing an earlier day after a later one. [Refused.]
+22. Typing a password offline after a logout. [No; offline only continues a session checked online within 12 hours.]
+23. One device, two users, offline. [Each user's sales stay theirs; sent when that user is logged in.]
+24. Employee deactivated with unsent sales on a device. [Sent under the employee's name when the owner logs in on that device.]
+25. Hosting and backups. [At go-live, not in block 04.]
+26. Split block 04 into 04a (online sales + daily close) and 04b (offline + sync). [Yes.]
 
 ## Open questions (waiting for the owner)
 1. Repo is public — fine for now (owner, 2026-12-20); revisit before go-live.
