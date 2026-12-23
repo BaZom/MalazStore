@@ -1,5 +1,5 @@
 // Tables added so far, block by block (full target schema: BUILD_PLAN.md §2).
-import { boolean, check, date, index, integer, pgEnum, pgTable, serial, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, pgEnum, pgSequence, pgTable, serial, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const userRole = pgEnum('user_role', ['owner', 'employee']);
@@ -39,8 +39,7 @@ export const products = pgTable(
     name: text().notNull(),
     altName: text(),
     category: text(),
-    defaultPrice: integer().notNull(),
-    minPrice: integer().notNull(),
+    defaultPrice: integer().notNull(), // the selling price: the reference for every sale (owner 2026-12-23: no minimum price)
     onHand: integer().notNull().default(0), // cache of stock_movements (block 03); may go below 0
     avgCost: integer().notNull().default(0),
     lastCost: integer(),
@@ -49,10 +48,14 @@ export const products = pgTable(
   },
   (t) => [
     check('products_default_price_check', sql`${t.defaultPrice} >= 0`),
-    check('products_min_price_check', sql`${t.minPrice} >= 0`),
     index('products_name_idx').using('btree', sql`lower(${t.name})`),
   ],
 );
+
+// Owner adjustments 2026-12-23: every product has exactly one barcode, made by the app when the product is
+// created (EAN-13 in the in-store range: "20" + the next number of shop_barcode_seq + check digit). Never
+// changed or removed, so printed stickers keep working. Typed or factory barcodes are not used.
+export const shopBarcodeSeq = pgSequence('shop_barcode_seq');
 
 export const productBarcodes = pgTable(
   'product_barcodes',
@@ -62,7 +65,7 @@ export const productBarcodes = pgTable(
     createdBy: uuid().notNull().references(() => users.id),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('product_barcodes_product_idx').on(t.productId)],
+  (t) => [index('product_barcodes_product_idx').on(t.productId), unique('product_barcodes_product_unique').on(t.productId)],
 );
 
 // Block 02: price ledger, append-only, one row per change (cost rows arrive with purchases in block 03).
@@ -76,10 +79,10 @@ export const priceHistory = pgTable(
     productId: uuid().notNull().references(() => products.id),
     kind: priceKind().notNull(),
     price: integer().notNull(),
-    minPrice: integer(), // sell rows only
+    minPrice: integer(), // old sell rows only (the minimum price was removed 2026-12-23; no longer written)
     supplierId: uuid().references(() => suppliers.id), // cost rows only
     source: priceSource().notNull(),
-    sourceId: uuid(), // purchase_line id for purchase rows
+    sourceId: uuid(), // purchase_line id for purchase rows (cost, or a new selling price set on the purchase)
     reason: text(), // required for manual rows
     createdBy: uuid().notNull().references(() => users.id),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -108,6 +111,10 @@ export const purchases = pgTable(
     purchasedOn: date().notNull(),
     paidFrom: paidFrom().notNull(), // drawer money counts in the daily close (block 04); past-dated = outside
     total: integer().notNull(),
+    // Owner adjustments 2026-12-23: what was paid when buying; the rest is owed to the supplier (owner only;
+    // employees' purchases are fully paid). Stays counted as paid even if the purchase is cancelled later.
+    paidNow: integer().notNull(),
+    dueOn: date(), // optional day to pay the rest by; only when something is left
     note: text(),
     createdBy: uuid().notNull().references(() => users.id),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -115,7 +122,12 @@ export const purchases = pgTable(
     cancelledAt: timestamp({ withTimezone: true }),
     cancelledBy: uuid().references(() => users.id),
   },
-  (t) => [check('purchases_total_check', sql`${t.total} >= 0`), index('purchases_supplier_idx').on(t.supplierId, t.createdAt)],
+  (t) => [
+    check('purchases_total_check', sql`${t.total} >= 0`),
+    check('purchases_paid_now_check', sql`${t.paidNow} >= 0 and ${t.paidNow} <= ${t.total}`),
+    check('purchases_due_on_check', sql`${t.dueOn} is null or ${t.paidNow} < ${t.total}`),
+    index('purchases_supplier_idx').on(t.supplierId, t.createdAt),
+  ],
 );
 
 export const purchaseLines = pgTable(
@@ -132,6 +144,8 @@ export const purchaseLines = pgTable(
     lastCostBefore: integer(),
     lastSupplierIdBefore: uuid().references(() => suppliers.id),
     costChanged: boolean().notNull(), // this line wrote a price_history cost row
+    // The selling price before, when this line set a new one (owner adjustments 2026-12-23, item 14); null = unchanged.
+    sellPriceBefore: integer(),
   },
   (t) => [
     check('purchase_lines_qty_check', sql`${t.qty} > 0`),
@@ -154,6 +168,24 @@ export const stockMovements = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('stock_movements_qty_delta_check', sql`${t.qtyDelta} <> 0`), index('stock_movements_product_idx').on(t.productId, t.createdAt)],
+);
+
+// Owner adjustments 2026-12-23: money paid to a supplier later, against the supplier's whole balance (not one
+// purchase). Owner only. From the drawer counts in that day's close. The id is made on the device: the same
+// id twice = saved once.
+export const supplierPayments = pgTable(
+  'supplier_payments',
+  {
+    id: uuid().primaryKey(),
+    supplierId: uuid().notNull().references(() => suppliers.id),
+    amount: integer().notNull(),
+    paidOn: date().notNull(), // Cairo day; never in the future
+    paidFrom: paidFrom().notNull(), // past days: always outside (like purchases)
+    note: text(),
+    createdBy: uuid().notNull().references(() => users.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('supplier_payments_amount_check', sql`${t.amount} > 0`), index('supplier_payments_supplier_idx').on(t.supplierId, t.paidOn)],
 );
 
 // Block 04: sales and the daily close. A sale's id is made on the device (the same id twice = saved once)
@@ -187,9 +219,11 @@ export const saleLines = pgTable(
     qty: integer().notNull(),
     unitPrice: integer().notNull(), // the agreed price
     unitCost: integer().notNull(), // products.avg_cost when the server saved it (0 = never bought, decision 14)
-    minPrice: integer().notNull(), // the minimum the device showed (decision 13)
+    // The selling price in force at the sale time (latest price_history sell row at or before it), set by the
+    // server (owner adjustments 2026-12-23: replaces the minimum price the device sent).
+    listPrice: integer().notNull(),
     onHandBefore: integer().notNull(), // server stock just before this line (decision 13)
-    belowMinPrice: boolean().notNull().default(false), // flag, never a block
+    belowListPrice: boolean().notNull().default(false), // unit_price < list_price: flag, never a block
     stockWentNegative: boolean().notNull().default(false), // flag, never a block
   },
   (t) => [
@@ -208,7 +242,7 @@ export const dailyCloses = pgTable(
     openingFloat: integer().notNull(), // = the latest earlier close's float_left (first close: typed in)
     cashSales: integer().notNull(), // snapshot of the day's numbers
     cashRefunds: integer().notNull(),
-    cashOut: integer().notNull(), // purchases paid from the drawer
+    cashOut: integer().notNull(), // paid from the drawer: purchases (what was paid then) + supplier payments
     expected: integer().notNull(), // opening_float + cash_sales − cash_refunds − cash_out
     counted: integer().notNull(),
     reason: text(), // required when counted ≠ expected

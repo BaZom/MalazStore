@@ -43,6 +43,13 @@
       "when": 1798048632279,
       "tag": "0005_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798057374167,
+      "tag": "0006_owner_adjustments",
+      "breakpoints": true
     }
   ]
 }
