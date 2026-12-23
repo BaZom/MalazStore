@@ -16,6 +16,12 @@ export const COST_FIELDS = [
   'supplierPrices',
   // block 04: sales (unitCost on sale lines is listed above)
   'costTotal',
+  // owner adjustments 2026-12-23: what was paid / is owed to suppliers (suppliers' balances and payments are on owner-only routes)
+  'paidNow',
+  'dueOn',
+  'balance',
+  'overdue',
+  'payments',
 ] as const;
 type CostField = (typeof COST_FIELDS)[number];
 

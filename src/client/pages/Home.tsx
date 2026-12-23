@@ -157,7 +157,7 @@ function DrawerCard({ drawer }: { drawer: HomeDrawer }) {
   const parts = [
     drawer.openingFloat !== null && `${formatAmount(drawer.openingFloat)} أول اليوم`,
     `${formatAmount(drawer.cashSales)} كاش`,
-    drawer.cashOut > 0 && `− ${formatAmount(drawer.cashOut)} شراء`,
+    drawer.cashOut > 0 && `− ${formatAmount(drawer.cashOut)} للمورّدين`,
   ].filter(Boolean);
   return (
     <a className="card stat" href="/daily-close" style={{ textDecoration: 'none', color: 'inherit' }}>

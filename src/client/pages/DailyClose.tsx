@@ -115,7 +115,7 @@ export function DailyClose() {
               <span className="v" style={{ color: 'var(--ok)' }}>+ {formatMoney(n.cashSales)}</span>
             </div>
             <div className="kv"><span className="k">مرتجعات اتدفعت من الدرج</span><span className="v">− {formatMoney(n.cashRefunds)}</span></div>
-            <div className="kv"><span className="k">فلوس طلعت من الدرج <span className="small">(شراء)</span></span><span className="v">− {formatMoney(n.cashOut)}</span></div>
+            <div className="kv"><span className="k">فلوس طلعت من الدرج <span className="small">(شراء ودفع لمورّدين)</span></span><span className="v">− {formatMoney(n.cashOut)}</span></div>
             <div className="kv total"><span className="k">المفروض يكون</span><span className="v">{expected === null ? '—' : formatMoney(expected)}</span></div>
           </section>
           <details className="card">

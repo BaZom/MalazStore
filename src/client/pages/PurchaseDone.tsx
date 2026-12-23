@@ -1,6 +1,8 @@
 // mockups/purchase-done.html — the saved purchase, with its date (past-dated ones marked). Users who may not see costs get quantities and the total
 // paid only (owner decision 5). Owner: cost changes, "غيّر سعر البيع" when a cost reached the selling
-// prices (decision 13), and cancel while none of its products moved since (decision 4).
+// price (decision 13), and cancel while none of its products moved since (decision 4). Owner adjustments
+// 2026-12-23: what was paid, the rest owed and its due day; selling prices changed by the purchase; a cancel
+// keeps what was paid as a credit with the supplier.
 import { useEffect, useState } from 'react';
 import { formatAmount, formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
@@ -37,19 +39,27 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
   const cancelled = purchase.cancelledAt !== null;
   const changed = purchase.lines.filter((l) => l.costChanged && l.lastCostBefore != null);
   const firstCost = purchase.lines.filter((l) => l.costChanged && l.lastCostBefore == null);
-  const tooHigh = purchase.lines.filter((l) => l.unitCost !== undefined && l.unitCost >= l.minPrice);
+  const tooHigh = purchase.lines.filter((l) => l.unitCost !== undefined && l.unitCost >= l.defaultPrice && l.sellPriceBefore === null);
+  const priced = purchase.lines.filter((l) => l.sellPriceBefore !== null);
+  const paidNow = purchase.paidNow ?? purchase.total; // costs: only users who see costs get it
+  const rest = purchase.total - paidNow;
   const totalPieces = purchase.lines.reduce((n, l) => n + l.qty, 0);
   const supplierName = purchase.supplierName ?? 'مش فاكر';
   const pastDated = purchase.purchasedOn < dayOf(purchase.createdAt); // entered later than the day it was bought
 
   async function cancel() {
-    if (!window.confirm(`تلغي الشراء ${number}؟ المخزون والتكلفة هيرجعوا زي ما كانوا قبله، والشراء هيفضل متسجل إنه اتلغى.`)) return;
+    const paidNote =
+      paidNow > 0 && purchase!.supplierName
+        ? `\n\nاللي اتدفع (${formatMoney(paidNow)}) هيفضل محسوب إنه اتدفع لـ${purchase!.supplierName}، ويبقى رصيد لينا عنده${rest > 0 ? `، والباقي (${formatMoney(rest)}) مش هيبقى علينا` : ''}. لو هتسجّل الشراء تاني صح، اكتب في "دفعنا كام" اللي اتدفع زيادة بس (أو صفر).`
+        : '';
+    const priceNote = priced.length > 0 ? '\n\nسعر البيع اللي اتغيّر مع الشراء هيرجع زي ما كان.' : '';
+    if (!window.confirm(`تلغي الشراء ${number}؟ المخزون والتكلفة هيرجعوا زي ما كانوا قبله، والشراء هيفضل متسجل إنه اتلغى.${priceNote}${paidNote}`)) return;
     setBusy(true);
     setNotice(null);
     try {
       const r = await api<{ purchase: PurchaseView }>(`/api/purchases/${id}/cancel`, { method: 'POST' });
       setPurchase(r.purchase);
-      setNotice({ kind: 'ok', text: 'الشراء اتلغى. المخزون والتكلفة رجعوا زي ما كانوا. لو عايز، سجّله تاني صح.' });
+      setNotice({ kind: 'ok', text: `الشراء اتلغى. المخزون والتكلفة رجعوا زي ما كانوا.${paidNote ? ' اللي اتدفع فاضل رصيد لينا عند المورّد.' : ''} لو عايز، سجّله تاني صح.` });
     } catch (err) {
       setNotice({ kind: 'bad', text: errorText(err) });
     }
@@ -97,11 +107,20 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
         {costs && !cancelled && firstCost.length > 0 && (
           <div className="alert a-info"><Icon name="info" size={18} /><span>أول سعر شراء لـ{firstCost.map((l) => l.productName).join(' و')}: اتسجل في تاريخ الأسعار.</span></div>
         )}
+        {!cancelled && priced.map((l) => (
+          <div className="alert a-info" key={`price-${l.id}`}>
+            <Icon name="tag" size={18} />
+            <span>
+              <b>سعر بيع {l.productName} اتغير: {formatAmount(l.sellPriceBefore!)} ← {formatAmount(l.defaultPrice)}</b>. اتسجل في تاريخ الأسعار مع الشراء ده.
+              {owner && <> <a href={`/products/${l.productId}/history`}>شوف التاريخ</a></>}
+            </span>
+          </div>
+        ))}
         {costs && !cancelled && tooHigh.map((l) => (
           <div className="alert a-warn" key={l.id}>
             <Icon name="alert" size={18} />
             <span>
-              <b>سعر شراء {l.productName} ({formatMoney(l.unitCost!)}) {l.unitCost! >= l.defaultPrice ? `قد سعر البيع (${formatMoney(l.defaultPrice)}) أو أكتر` : `قد أقل سعر للبيع (${formatMoney(l.minPrice)}) أو أكتر`}.</b>
+              <b>سعر شراء {l.productName} ({formatMoney(l.unitCost!)}) قد سعر البيع ({formatMoney(l.defaultPrice)}) أو أكتر.</b>
               {owner ? <> <a href={`/products/${l.productId}/history`}>غيّر سعر البيع</a></> : ' قول لصاحب المحل يراجع سعر البيع.'}
             </span>
           </div>
@@ -117,7 +136,13 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
             <div className="kv" key={l.id}><span className="k">متوسط تكلفة {l.productName} دلوقتي</span><span className="v">{formatMoney(l.avgCostAfter!)}</span></div>
           ))}
           <div className="kv"><span className="k">عدد القطع</span><span className="v">{count(totalPieces)}</span></div>
-          <div className="kv"><span className="k">اتدفع</span><span className="v">{PAID_FROM_LABELS[purchase.paidFrom]}</span></div>
+          <div className="kv"><span className="k">اتدفع</span><span className="v">{rest > 0 ? `${formatMoney(paidNow)} ${PAID_FROM_LABELS[purchase.paidFrom]}` : PAID_FROM_LABELS[purchase.paidFrom]}</span></div>
+          {rest > 0 && (
+            <div className="kv">
+              <span className="k">{cancelled ? 'كان باقي' : 'الباقي علينا'}</span>
+              <span className="v">{formatMoney(rest)}{purchase.dueOn ? ` · لحد ${dayMonth(purchase.dueOn)}` : ''}</span>
+            </div>
+          )}
           <div className="kv"><span className="k">سجّله</span><span className="v">{purchase.createdByName} · {dayMonth(purchase.createdAt)}</span></div>
           {cancelled && <div className="kv"><span className="k">لغاه</span><span className="v">{purchase.cancelledByName} · {dayMonth(purchase.cancelledAt!)}</span></div>}
           <div className="kv total"><span className="k">إجمالي الشراء</span><span className="v" style={cancelled ? { textDecoration: 'line-through' } : undefined}>{formatMoney(purchase.total)}</span></div>

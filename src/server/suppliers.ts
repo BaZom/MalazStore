@@ -1,15 +1,20 @@
 // Block 03: suppliers (owner decision 12). Owner: list with details, add, edit, deactivate / reactivate
 // (never deleted). Anyone who may purchase: the active suppliers to pick from, and add one by name (decision 6).
+// Owner adjustments 2026-12-23 (owner only): what we still owe each supplier, overdue rests, and payments
+// made later ("دفعنا له"), counted against the supplier's whole balance.
 import { Hono, type Context } from 'hono';
 import { and, asc, count, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { priceHistory, products, purchaseLines, purchases, suppliers } from './db/schema.ts';
+import { priceHistory, products, purchaseLines, purchases, supplierPayments, suppliers, users } from './db/schema.ts';
 import { fail, requireOwner, type AppEnv } from './auth.ts';
-import { isUniqueViolation, isUuid, optionalText, readBody } from './body.ts';
+import { isPiasters, isUniqueViolation, isUuid, optionalText, readBody } from './body.ts';
 import { costEvents } from './ledger.ts';
 import { can } from '../shared/permissions.ts';
 import { normalizeText } from '../shared/products.ts';
 import {
+  cairoToday,
+  isDayText,
+  PAYMENT_NOTE_MAX,
   SUPPLIER_AREA_MAX,
   SUPPLIER_NAME_MAX,
   SUPPLIER_NOTES_MAX,
@@ -17,6 +22,7 @@ import {
   type Supplier,
   type SupplierDetail,
   type SupplierOption,
+  type SupplierPayment,
 } from '../shared/purchasing.ts';
 
 const notFound = (c: Context) => fail(c, 404, 'not_found', 'المورّد ده مش موجود.');
@@ -66,7 +72,52 @@ export function supplierRoutes(db: Db) {
       .where(isNull(purchases.cancelledAt))
       .groupBy(purchases.supplierId);
     const stats = new Map(bought.map((b) => [b.supplierId, b]));
-    return rows.map((r) => ({ ...r, purchaseCount: stats.get(r.id)?.n ?? 0, lastPurchaseOn: stats.get(r.id)?.last ?? null }));
+
+    // Balance = Σ totals of purchases not cancelled − Σ paid when buying (cancelled purchases too: that money was
+    // paid and stays a credit, item 12) − Σ payments. Overdue: something owed and a rest past its due day.
+    const today = cairoToday();
+    const money = await db
+      .select({
+        supplierId: purchases.supplierId,
+        owed: sql<string>`coalesce(sum(case when ${purchases.cancelledAt} is null then ${purchases.total} else 0 end), 0)::bigint`,
+        paid: sql<string>`coalesce(sum(${purchases.paidNow}), 0)::bigint`,
+        pastDue: sql<boolean>`coalesce(bool_or(${purchases.cancelledAt} is null and ${purchases.dueOn} < ${today} and ${purchases.paidNow} < ${purchases.total}), false)`,
+      })
+      .from(purchases)
+      .groupBy(purchases.supplierId);
+    const paidLater = await db
+      .select({ supplierId: supplierPayments.supplierId, total: sql<string>`coalesce(sum(${supplierPayments.amount}), 0)::bigint` })
+      .from(supplierPayments)
+      .groupBy(supplierPayments.supplierId);
+    const balances = new Map<string, { balance: number; pastDue: boolean }>();
+    for (const m of money) if (m.supplierId) balances.set(m.supplierId, { balance: Number(m.owed) - Number(m.paid), pastDue: m.pastDue });
+    for (const p of paidLater) {
+      const b = balances.get(p.supplierId) ?? { balance: 0, pastDue: false };
+      balances.set(p.supplierId, { ...b, balance: b.balance - Number(p.total) });
+    }
+
+    return rows.map((r) => {
+      const b = balances.get(r.id) ?? { balance: 0, pastDue: false };
+      return { ...r, purchaseCount: stats.get(r.id)?.n ?? 0, lastPurchaseOn: stats.get(r.id)?.last ?? null, balance: b.balance, overdue: b.balance > 0 && b.pastDue };
+    });
+  }
+
+  async function loadPayments(supplierId: string, id?: string): Promise<SupplierPayment[]> {
+    const rows = await db
+      .select({
+        id: supplierPayments.id,
+        amount: supplierPayments.amount,
+        paidOn: supplierPayments.paidOn,
+        paidFrom: supplierPayments.paidFrom,
+        note: supplierPayments.note,
+        createdByName: users.displayName,
+        createdAt: supplierPayments.createdAt,
+      })
+      .from(supplierPayments)
+      .innerJoin(users, eq(users.id, supplierPayments.createdBy))
+      .where(id ? and(eq(supplierPayments.supplierId, supplierId), eq(supplierPayments.id, id)) : eq(supplierPayments.supplierId, supplierId))
+      .orderBy(desc(supplierPayments.paidOn), desc(supplierPayments.createdAt));
+    return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
   }
 
   // Owner: every supplier with details. Anyone who may purchase: the active ones to pick from.
@@ -156,7 +207,16 @@ export function supplierRoutes(db: Db) {
       );
 
     const list = await db
-      .select({ id: purchases.id, number: purchases.number, purchasedOn: purchases.purchasedOn, total: purchases.total, paidFrom: purchases.paidFrom, cancelledAt: purchases.cancelledAt })
+      .select({
+        id: purchases.id,
+        number: purchases.number,
+        purchasedOn: purchases.purchasedOn,
+        total: purchases.total,
+        paidNow: purchases.paidNow,
+        dueOn: purchases.dueOn,
+        paidFrom: purchases.paidFrom,
+        cancelledAt: purchases.cancelledAt,
+      })
       .from(purchases)
       .where(eq(purchases.supplierId, id))
       .orderBy(desc(purchases.purchasedOn), desc(purchases.number));
@@ -170,7 +230,8 @@ export function supplierRoutes(db: Db) {
       : [];
     const purchaseList: SupplierDetail['purchases'] = list.map((p) => {
       const own = lines.filter((l) => l.purchaseId === p.id).map(({ name, qty }) => ({ name, qty }));
-      return { id: p.id, number: p.number, purchasedOn: p.purchasedOn, total: p.total, paidFrom: p.paidFrom, pieces: own.reduce((n, l) => n + l.qty, 0), lines: own, cancelled: p.cancelledAt !== null };
+      const { cancelledAt, ...rest } = p;
+      return { ...rest, pieces: own.reduce((n, l) => n + l.qty, 0), lines: own, cancelled: cancelledAt !== null };
     });
     const last = list.find((p) => p.cancelledAt === null);
 
@@ -220,8 +281,46 @@ export function supplierRoutes(db: Db) {
       lastPurchase: last ? { id: last.id, number: last.number, purchasedOn: last.purchasedOn } : null,
       products: productList,
       purchases: purchaseList,
+      payments: await loadPayments(id),
     };
     return c.json(detail);
+  });
+
+  // Owner: "دفعنا له" — money paid later, against the supplier's balance. The id is made on the device, so the
+  // same payment sent twice is saved once. Day: missing = today (Cairo), never the future; a past day is always
+  // "من برا الدرج" (like past-dated purchases: it was never paid from today's drawer). Paying more than is
+  // owed is allowed: the rest becomes a credit with the supplier.
+  app.post('/:id/payments', requireOwner, async (c) => {
+    const user = c.get('user');
+    const supplierId = c.req.param('id');
+    if (!isUuid(supplierId)) return notFound(c);
+    const [supplier] = await db.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.id, supplierId));
+    if (!supplier) return notFound(c);
+    const body = await readBody(c);
+    if (!body || !isUuid(body.id)) return badBody(c);
+    const id = body.id;
+
+    const [saved] = await db.select({ supplierId: supplierPayments.supplierId }).from(supplierPayments).where(eq(supplierPayments.id, id));
+    if (saved) {
+      if (saved.supplierId !== supplierId) return fail(c, 409, 'id_taken', 'حصلت مشكلة. افتح الصفحة تاني وجرّب.');
+      return c.json({ payment: (await loadPayments(supplierId, id))[0], supplier: (await loadSuppliers([supplierId]))[0], repeated: true });
+    }
+
+    if (!isPiasters(body.amount) || body.amount <= 0) return fail(c, 400, 'invalid_amount', 'اكتب دفعنا كام (أكبر من صفر).');
+    const amount = body.amount;
+    const today = cairoToday();
+    if (body.paidOn !== undefined && body.paidOn !== null && !isDayText(body.paidOn)) return fail(c, 400, 'invalid_date', 'التاريخ مش مظبوط. اختار اليوم من التقويم.');
+    const paidOn = (body.paidOn as string | null | undefined) ?? today;
+    if (paidOn > today) return fail(c, 400, 'future_date', 'التاريخ ده لسه مجاش. اختار النهارده أو يوم فات.');
+    if (paidOn === today && body.paidFrom !== 'drawer' && body.paidFrom !== 'outside') return fail(c, 400, 'missing_paid_from', 'اختار الفلوس اتدفعت منين.');
+    const paidFrom = paidOn < today ? 'outside' : (body.paidFrom as 'drawer' | 'outside');
+    const note = optionalText(body.note, PAYMENT_NOTE_MAX);
+    if (note === 'invalid') return fail(c, 400, 'invalid_note', `الملاحظة لحد ${PAYMENT_NOTE_MAX} حرف.`);
+
+    const [inserted] = await db.insert(supplierPayments).values({ id, supplierId, amount, paidOn, paidFrom, note, createdBy: user.id }).onConflictDoNothing().returning({ id: supplierPayments.id });
+    const [payment] = await loadPayments(supplierId, id);
+    if (!payment) return fail(c, 409, 'id_taken', 'حصلت مشكلة. افتح الصفحة تاني وجرّب.'); // the id was used for another supplier a moment ago
+    return c.json({ payment, supplier: (await loadSuppliers([supplierId]))[0], repeated: !inserted }, inserted ? 201 : 200);
   });
 
   return app;

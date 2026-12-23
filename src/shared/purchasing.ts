@@ -34,6 +34,23 @@ export type Supplier = SupplierOption & {
   active: boolean;
   purchaseCount: number; // cancelled purchases not counted
   lastPurchaseOn: string | null; // YYYY-MM-DD, the latest purchase date
+  /** What we still owe them: Σ totals (not cancelled) − Σ paid when buying (cancelled too) − Σ payments. Below 0 = credit with them. */
+  balance: number;
+  /** Something is owed and a purchase's rest is past its due day. */
+  overdue: boolean;
+};
+
+export const PAYMENT_NOTE_MAX = 200;
+
+/** Money paid to a supplier later (owner only). */
+export type SupplierPayment = {
+  id: string;
+  amount: number;
+  paidOn: string; // YYYY-MM-DD
+  paidFrom: PaidFrom;
+  note: string | null;
+  createdByName: string;
+  createdAt: string;
 };
 
 /** Where a product's cost came from, one per supplier (latest), newest first. costs. */
@@ -69,8 +86,8 @@ export type PurchaseLineView = {
   altName: string | null;
   qty: number;
   onHandAfter: number; // stock right after this purchase
-  defaultPrice: number;
-  minPrice: number;
+  defaultPrice: number; // the selling price now
+  sellPriceBefore: number | null; // the selling price before, when this line set a new one (owner)
   // costs:
   unitCost?: number;
   lastCostBefore?: number | null;
@@ -87,6 +104,8 @@ export type PurchaseView = {
   purchasedOn: string; // YYYY-MM-DD
   paidFrom: PaidFrom;
   total: number;
+  paidNow?: number; // costs: paid when buying (the rest was owed to the supplier)
+  dueOn?: string | null; // costs: day to pay the rest by
   createdAt: string;
   createdByName: string;
   cancelledAt: string | null;
@@ -113,7 +132,19 @@ export type SupplierDetail = {
     sameSince: string; // this supplier's price has been the same since
     other: { supplierName: string; price: number; at: string; source: 'opening' | 'purchase' } | null; // cheapest other supplier
   }[];
-  purchases: { id: string; number: number; purchasedOn: string; total: number; paidFrom: PaidFrom; pieces: number; lines: { name: string; qty: number }[]; cancelled: boolean }[];
+  purchases: {
+    id: string;
+    number: number;
+    purchasedOn: string;
+    total: number;
+    paidNow: number; // paid when buying; stays paid if cancelled
+    dueOn: string | null;
+    paidFrom: PaidFrom;
+    pieces: number;
+    lines: { name: string; qty: number }[];
+    cancelled: boolean;
+  }[];
+  payments: SupplierPayment[]; // newest first
 };
 
 /** Owner home (decision 14; block 04 decision 18 adds today's sales, the drawer and sales in the operations). */

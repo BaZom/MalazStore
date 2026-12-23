@@ -4,6 +4,8 @@
 // last price and where it came from on each line; others type what they paid and see no earlier costs
 // (owner decision 5). What is typed is kept on the device (owner review 2026-12-23) until it is saved or
 // "امسح"; its id is kept with it, so the server saves it once even if it is sent twice.
+// Owner adjustments 2026-12-23 (owner only): "دفعنا كام" (the rest is owed to the supplier, with an optional
+// day to pay it by), and a new selling price on a line whose cost changed.
 import { useEffect, useRef, useState } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
@@ -18,12 +20,16 @@ import { navigate } from '../nav.ts';
 import { count, dayMonth, errorText, newId, NoticeBox, priceWhen, StockBadge, type Notice } from '../ui.tsx';
 import { NewProductForm, ProductPicker, SupplierForm } from './InlineForms.tsx';
 
-type Line = { productId: string; qty: string; cost: string };
+/** price: a new selling price typed on the line (owner); missing = the product's price stays. */
+type Line = { productId: string; qty: string; cost: string; price?: string };
 
-/** The purchase being entered, as kept on the device. purchasedOn '' = today. */
-type Draft = { id: string; purchasedOn: string; supplierId: string; paidFrom: PaidFrom; lines: Line[]; newProduct: boolean };
+/** The purchase being entered, as kept on the device. purchasedOn '' = today; paidNow null = all of it (follows the total). */
+type Draft = { id: string; purchasedOn: string; supplierId: string; paidFrom: PaidFrom; lines: Line[]; newProduct: boolean; paidNow?: string | null; dueOn?: string };
 
-const blankDraft = (): Draft => ({ id: newId(), purchasedOn: '', supplierId: '', paidFrom: 'outside', lines: [], newProduct: false });
+const blankDraft = (): Draft => ({ id: newId(), purchasedOn: '', supplierId: '', paidFrom: 'outside', lines: [], newProduct: false, paidNow: null, dueOn: '' });
+
+/** Piasters as typed pounds: 120000 → "1200", 120050 → "1200.50". */
+const poundsText = (piasters: number) => (piasters % 100 === 0 ? String(piasters / 100) : (piasters / 100).toFixed(2));
 
 const NEW_SUPPLIER = '__new__';
 const NO_SUPPLIER = '__none__'; // "مش فاكر": past days only
@@ -136,6 +142,11 @@ export function Purchase({ me }: { me: Me }) {
   const supplier = suppliers.find((s) => s.id === draft.supplierId);
   const noSupplier = pastDated && draft.supplierId === NO_SUPPLIER;
   const started = lines.length > 0 || draft.supplierId !== '' || draft.purchasedOn !== '';
+  // "دفعنا كام": the owner only, and not for "مش فاكر" (nobody to owe the rest to). Otherwise all of it.
+  const mayOwe = owner && !noSupplier;
+  const paidTyped = mayOwe && draft.paidNow != null;
+  const paidNow = paidTyped ? parsePounds(draft.paidNow!) : total;
+  const rest = paidNow === null ? null : total - paidNow;
 
   async function confirm() {
     if (sending.current) return; // a double tap sends once (the server also saves this id once)
@@ -149,8 +160,15 @@ export function Purchase({ me }: { me: Me }) {
       const unitCost = parsePounds(l.cost);
       if (qty === null || qty < 1 || qty > MAX_QTY) return setNotice({ kind: 'bad', text: `اكتب كمية ${l.product.name} (رقم صحيح من 1 وطالع).` });
       if (unitCost === null) return setNotice({ kind: 'bad', text: `اكتب سعر شراء القطعة لـ${l.product.name}.` });
-      body.push({ productId: l.product.id, qty, unitCost });
+      // A new selling price: only on a line whose cost changed (the owner sees it there), and only when different.
+      const showsPrice = owner && unitCost !== (l.product.lastCost ?? null);
+      const newPrice = showsPrice && l.price !== undefined ? parsePounds(l.price) : null;
+      if (showsPrice && l.price !== undefined && (newPrice === null || newPrice <= 0)) return setNotice({ kind: 'bad', text: `اكتب سعر البيع الجديد لـ${l.product.name} (أكبر من صفر).` });
+      body.push({ productId: l.product.id, qty, unitCost, ...(newPrice !== null && newPrice !== l.product.defaultPrice && { newPrice }) });
     }
+    if (paidNow === null || rest === null || rest < 0) return setNotice({ kind: 'bad', text: `اكتب دفعنا كام، بالأرقام: من صفر لحد ${formatMoney(total)}.` });
+    const dueOn = rest > 0 && draft.dueOn ? draft.dueOn : undefined;
+    if (dueOn && dueOn < day) return setNotice({ kind: 'bad', text: 'ميعاد السداد قبل يوم الشراء.' });
     sending.current = true;
     setBusy(true);
     try {
@@ -161,6 +179,7 @@ export function Purchase({ me }: { me: Me }) {
           purchasedOn: draft.purchasedOn || undefined, // missing = today on the server's clock
           supplierId: noSupplier ? null : supplier!.id,
           paidFrom: pastDated ? 'outside' : draft.paidFrom,
+          ...(paidTyped && { paidNow, dueOn }),
           lines: body,
         },
       });
@@ -306,6 +325,49 @@ export function Purchase({ me }: { me: Me }) {
               )}
             </fieldset>
           </section>
+          {mayOwe ? (
+            <section className="card stack tight">
+              <div className="field">
+                <label htmlFor="paid-now">دفعنا كام؟</label>
+                <div className="with-unit">
+                  <input
+                    className="input tnum"
+                    id="paid-now"
+                    inputMode="decimal"
+                    value={paidTyped ? draft.paidNow! : poundsText(total)}
+                    onChange={(e) => change({ paidNow: e.target.value })}
+                  />
+                  <span className="unit">ج.م.</span>
+                </div>
+                <span className="hint">{paidTyped ? 'لو دفعنا جزء، الباقي بيتسجل على المورّد وتدفعه بعدين من صفحة المورّدين.' : 'المكتوب هو الإجمالي (دفعنا كله). لو دفعنا جزء بس، اكتب اللي دفعناه.'}</span>
+              </div>
+              {draft.paidNow != null && (
+                <button className="btn btn-ghost btn-sm" type="button" style={{ alignSelf: 'flex-start' }} onClick={() => change({ paidNow: null, dueOn: '' })}>دفعنا كله</button>
+              )}
+              {draft.paidNow != null && paidNow === null && <NoticeBox notice={{ kind: 'bad', text: 'اكتب المبلغ بالأرقام، زي 2000 أو 12.50.' }} />}
+              {rest !== null && rest < 0 && <NoticeBox notice={{ kind: 'bad', text: `ده أكتر من الإجمالي (${formatMoney(total)}).` }} />}
+              {rest !== null && rest > 0 && (
+                <>
+                  <div className="alert a-warn">
+                    <Icon name="alert" size={18} />
+                    <span><b>الباقي علينا لـ{supplier?.name ?? 'المورّد'}: {formatMoney(rest)}.</b> بيتسجل على المورّد لحد ما ندفعه.</span>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="due-on">ندفع الباقي إمتى؟ <span className="muted" style={{ fontWeight: 400 }}>(اختياري)</span></label>
+                    <input className="input" id="due-on" type="date" min={day} value={draft.dueOn ?? ''} onChange={(e) => change({ dueOn: e.target.value })} />
+                    <span className="hint">لو الميعاد فات والباقي لسه متدفعش، المورّد بيبان في قايمة المورّدين.</span>
+                  </div>
+                </>
+              )}
+            </section>
+          ) : (
+            owner && noSupplier && (
+              <div className="alert a-info">
+                <Icon name="info" size={18} />
+                <span>لما المورّد "مش فاكر"، الشراء بيتسجل مدفوع كله: مفيش حد نسجل عليه باقي.</span>
+              </div>
+            )
+          )}
         </div>
 
         <aside className="stack">
@@ -324,6 +386,12 @@ export function Purchase({ me }: { me: Me }) {
               </div>
             ))}
             <div className="kv total"><span className="k">إجمالي الشراء</span><span className="v">{formatMoney(total)}</span></div>
+            {paidTyped && paidNow !== null && rest !== null && rest > 0 && (
+              <>
+                <div className="kv"><span className="k">دفعنا</span><span className="v">{formatMoney(paidNow)}</span></div>
+                <div className="kv"><span className="k">الباقي علينا</span><span className="v">{formatMoney(rest)}{draft.dueOn ? ` · لحد ${dayMonth(draft.dueOn)}` : ''}</span></div>
+              </>
+            )}
             <NoticeBox notice={notice} />
             <button className="btn btn-primary btn-block btn-lg" type="button" style={{ marginTop: 14 }} disabled={busy} onClick={() => void confirm()}>
               {busy ? 'بنسجّل…' : 'أكّد الشراء'}
@@ -370,6 +438,7 @@ function LineEditor({
   const cost = line.cost.trim() ? parsePounds(line.cost) : null;
   const costId = `cost-${p.id}`;
   const lastCost = p.lastCost ?? null;
+  const newPrice = line.price === undefined ? null : parsePounds(line.price);
   const step = (d: number) => onChange({ qty: String(Math.max(1, (qty ?? 0) + d)) });
 
   return (
@@ -414,11 +483,32 @@ function LineEditor({
         <div className="alert a-warn"><Icon name="alert" size={18} /><span>سعر الشراء صفر؟ لو دي عينة ببلاش تمام، غير كده صحّح السعر.</span></div>
       )}
       {costs && cost !== null && <CostNote product={p} cost={cost} last={last} owner={owner} />}
+      {owner && cost !== null && cost !== lastCost && (
+        <div className="field">
+          <label htmlFor={`sell-${p.id}`}>سعر البيع <span className="muted" style={{ fontWeight: 400 }}>(التكلفة اتغيرت: غيّره لو عايز)</span></label>
+          <div className="with-unit">
+            <input
+              className="input tnum"
+              id={`sell-${p.id}`}
+              inputMode="decimal"
+              value={line.price ?? poundsText(p.defaultPrice)}
+              onChange={(e) => onChange({ price: e.target.value })}
+            />
+            <span className="unit">ج.م.</span>
+          </div>
+          <span className="hint">
+            {newPrice !== null && newPrice !== p.defaultPrice
+              ? `سعر البيع هيبقى ${formatMoney(newPrice)} بدل ${formatMoney(p.defaultPrice)}، ويتسجل في تاريخ الأسعار مع الشراء.`
+              : `سعر البيع دلوقتي ${formatMoney(p.defaultPrice)}. لو غيّرته هنا بيتسجل في تاريخ الأسعار مع الشراء.`}
+          </span>
+          {line.price !== undefined && (newPrice === null || newPrice <= 0) && <NoticeBox notice={{ kind: 'bad', text: 'اكتب سعر البيع بالأرقام (أكبر من صفر).' }} />}
+        </div>
+      )}
     </div>
   );
 }
 
-/** For users who see costs: the last price and where it came from, and a warning when the cost reaches the selling prices. */
+/** For users who see costs: the last price and where it came from, and a warning when the cost reaches the selling price. */
 function CostNote({ product, cost, last, owner }: { product: Product; cost: number; last: SupplierPrice | null | undefined; owner: boolean }) {
   const lastCost = product.lastCost ?? null;
   const from = last?.supplierName ?? product.lastSupplierName ?? null;
@@ -437,11 +527,11 @@ function CostNote({ product, cost, last, owner }: { product: Product; cost: numb
       ) : (
         <div className="alert a-ok"><Icon name="check" size={18} /><span>نفس آخر سعر: {formatAmount(lastCost)}{from && ` من ${from}`}{history}</span></div>
       )}
-      {cost >= product.minPrice && (
+      {cost >= product.defaultPrice && (
         <div className="alert a-warn">
           <Icon name="alert" size={18} />
           <span>
-            <b>سعر الشراء ده {cost >= product.defaultPrice ? `قد سعر البيع (${formatMoney(product.defaultPrice)}) أو أكتر` : `قد أقل سعر للبيع (${formatMoney(product.minPrice)}) أو أكتر`}.</b> راجع سعر البيع بعد الشراء.
+            <b>سعر الشراء ده قد سعر البيع ({formatMoney(product.defaultPrice)}) أو أكتر.</b> {owner ? 'غيّر سعر البيع تحت.' : 'قول لصاحب المحل يراجع سعر البيع.'}
           </span>
         </div>
       )}

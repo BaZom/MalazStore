@@ -1,14 +1,16 @@
 // Daily close (block 04; BUILD_PLAN.md §2 "Cash"). One function computes a Cairo day's drawer numbers for
 // the close, its preview and the owner home: opening float = the latest earlier close's float left (the very
 // first close: typed in, decision 1) + cash sales of that day (by the Cairo day of the sale time, decision 8)
-// − refunds (0 until block 05) − purchases paid from the drawer dated that day and not cancelled.
+// − refunds (0 until block 05) − cash paid from the drawer that day: what was paid when buying on purchases
+// dated that day (cancelled ones too: the cash left the drawer; owner adjustments 2026-12-23, items 12–13)
+// and supplier payments made from the drawer that day.
 // Owner + employees with "يقفل اليوم" (decision 15). A close is never edited (decision 19); a skipped day is
 // allowed (16); an earlier day than the latest close is refused (21); the second of two closers sees the
 // first one's close (20).
 import { Hono, type Context } from 'hono';
-import { and, desc, eq, isNull, lt, sql, type AnyColumn } from 'drizzle-orm';
+import { and, desc, eq, lt, sql, type AnyColumn } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { dailyCloses, purchases, sales, users } from './db/schema.ts';
+import { dailyCloses, purchases, sales, supplierPayments, users } from './db/schema.ts';
 import { fail, requirePermission, type AppEnv } from './auth.ts';
 import { isPiasters, optionalText, readBody, type Tx } from './body.ts';
 import { cairoToday, isDayText } from '../shared/purchasing.ts';
@@ -30,15 +32,19 @@ export async function drawerNumbers(db: Db | Tx, day: string, openingFloat: numb
     .select({ total: sql<string>`coalesce(sum(${sales.total}), 0)::bigint`, count: sql<number>`count(*)::int` })
     .from(sales)
     .where(onCairoDay(sales.createdAt, day));
-  const [out] = await db
-    .select({ total: sql<string>`coalesce(sum(${purchases.total}), 0)::bigint` })
+  const [bought] = await db
+    .select({ total: sql<string>`coalesce(sum(${purchases.paidNow}), 0)::bigint` })
     .from(purchases)
-    .where(and(eq(purchases.paidFrom, 'drawer'), isNull(purchases.cancelledAt), eq(purchases.purchasedOn, day)));
+    .where(and(eq(purchases.paidFrom, 'drawer'), eq(purchases.purchasedOn, day)));
+  const [paid] = await db
+    .select({ total: sql<string>`coalesce(sum(${supplierPayments.amount}), 0)::bigint` })
+    .from(supplierPayments)
+    .where(and(eq(supplierPayments.paidFrom, 'drawer'), eq(supplierPayments.paidOn, day)));
 
   const float = earlier ? earlier.floatLeft : openingFloat;
   const cashSales = Number(sold!.total);
   const cashRefunds = 0; // block 05: returns paid from the drawer
-  const cashOut = Number(out!.total);
+  const cashOut = Number(bought!.total) + Number(paid!.total);
   return {
     day,
     openingFloat: float,

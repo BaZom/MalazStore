@@ -5,6 +5,9 @@
 // the purchase, its lines, a stock movement per line, a cost price_history row when the cost differs from
 // the product's last cost, and the products cache (on_hand, weighted average, last cost, last supplier).
 // A saved purchase is never edited; the owner may cancel it while none of its products moved since.
+// Owner adjustments 2026-12-23: the owner may pay part now (the rest is owed to the supplier, optionally by a
+// due day; employees' purchases are fully paid), and may set a new selling price on a line (a price_history
+// sell row, put back by a cancel). What was paid stays paid when a purchase is cancelled (credit with the supplier).
 import { Hono, type Context } from 'hono';
 import { and, asc, eq, gte, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -14,7 +17,8 @@ import { fail, requireOwner, requirePermission, type AppEnv } from './auth.ts';
 import { hideCosts } from './costs.ts';
 import { isPiasters, isUuid, isWhole, readBody, type Tx } from './body.ts';
 import type { Me } from '../shared/permissions.ts';
-import { MAX_PIASTERS } from '../shared/products.ts';
+import { formatMoney } from '../shared/money.ts';
+import { MAX_PIASTERS, priceProblem } from '../shared/products.ts';
 import { MAX_QTY, purchaseNumber, weightedAverage } from '../shared/stock.ts';
 import { cairoToday, isDayText, type PaidFrom, type PurchaseLineView, type PurchaseView } from '../shared/purchasing.ts';
 
@@ -22,8 +26,10 @@ const MAX_LINES = 200;
 
 const notFound = (c: Context) => fail(c, 404, 'not_found', 'الشراء ده مش موجود.');
 const cancelReason = (number: number) => `إلغاء شراء ${purchaseNumber(number)}`;
+const newPriceReason = (number: number) => `التكلفة اتغيرت في الشراء ${purchaseNumber(number)}`;
 
-type Line = { productId: string; qty: number; unitCost: number };
+/** newPrice: a new selling price set on the line (owner only). */
+type Line = { productId: string; qty: number; unitCost: number; newPrice?: number };
 
 const creators = alias(users, 'creators');
 const cancellers = alias(users, 'cancellers');
@@ -40,6 +46,8 @@ async function loadPurchase(db: Db | Tx, id: string): Promise<(PurchaseView & { 
       purchasedOn: purchases.purchasedOn,
       paidFrom: purchases.paidFrom,
       total: purchases.total,
+      paidNow: purchases.paidNow,
+      dueOn: purchases.dueOn,
       createdAt: purchases.createdAt,
       createdBy: purchases.createdBy,
       createdByName: creators.displayName,
@@ -67,7 +75,7 @@ async function loadPurchase(db: Db | Tx, id: string): Promise<(PurchaseView & { 
       lastSupplierNameBefore: beforeSuppliers.name,
       costChanged: purchaseLines.costChanged,
       defaultPrice: products.defaultPrice,
-      minPrice: products.minPrice,
+      sellPriceBefore: purchaseLines.sellPriceBefore,
     })
     .from(purchaseLines)
     .innerJoin(products, eq(products.id, purchaseLines.productId))
@@ -120,8 +128,9 @@ function readLines(value: unknown): Line[] | string {
     if (!v || typeof v !== 'object' || !isUuid(v.productId)) return 'البيانات مش مظبوطة.';
     if (!isWhole(v.qty, 1, MAX_QTY)) return 'الكمية لازم تكون رقم صحيح من 1 وطالع.';
     if (!isPiasters(v.unitCost)) return 'اكتب سعر شراء القطعة (صفر أو أكتر).';
+    if (v.newPrice !== undefined && v.newPrice !== null && priceProblem(v.newPrice)) return 'اكتب سعر البيع الجديد (أكبر من صفر).';
     if (lines.some((l) => l.productId === v.productId)) return 'نفس المنتج متكرر في الشراء. خليه في سطر واحد.';
-    lines.push({ productId: v.productId, qty: v.qty, unitCost: v.unitCost });
+    lines.push({ productId: v.productId, qty: v.qty, unitCost: v.unitCost, ...(typeof v.newPrice === 'number' && { newPrice: v.newPrice }) });
   }
   return lines;
 }
@@ -132,7 +141,7 @@ export function purchaseRoutes(db: Db) {
   /** What this user may see of a purchase: the owner everything; others only their own, costs per permission. */
   async function viewFor(user: Me, p: PurchaseView & { createdBy: string }) {
     const { createdBy: _, ...rest } = p;
-    const view: PurchaseView = { ...rest, lines: p.lines.map((l) => hideCosts(user, l) as PurchaseLineView) };
+    const view: PurchaseView = { ...(hideCosts(user, rest) as PurchaseView), lines: p.lines.map((l) => hideCosts(user, l) as PurchaseLineView) };
     if (user.role === 'owner') view.cancellable = p.cancelledAt === null && !(await movedSince(db, p.id));
     return view;
   }
@@ -174,17 +183,41 @@ export function purchaseRoutes(db: Db) {
     if (typeof lines === 'string') return fail(c, 400, 'invalid_lines', lines);
     const total = lines.reduce((sum, l) => sum + l.qty * l.unitCost, 0);
     if (total > MAX_PIASTERS) return fail(c, 400, 'invalid_lines', 'إجمالي الشراء كبير قوي. قسّمه على أكتر من شراء.');
+    const owner = user.role === 'owner';
+    if (!owner && lines.some((l) => l.newPrice !== undefined)) return fail(c, 403, 'forbidden', 'سعر البيع بيغيّره صاحب المحل بس.');
+
+    // Paid now: missing = all of it. Something left (owed to the supplier) is the owner's only, needs a supplier,
+    // and may have a due day (not before the purchase day).
+    let paidNow = total;
+    if (body.paidNow !== undefined && body.paidNow !== null) {
+      if (!isPiasters(body.paidNow) || body.paidNow > total) return fail(c, 400, 'invalid_paid_now', `اكتب دفعنا كام: من صفر لحد الإجمالي (${formatMoney(total)}).`);
+      paidNow = body.paidNow;
+    }
+    if (paidNow < total && !owner) return fail(c, 403, 'forbidden', 'الدفع الجزئي (والباقي يتدفع بعدين) لصاحب المحل بس. سجّل الشراء مدفوع كله.');
+    if (paidNow < total && supplierId === null) return fail(c, 400, 'unpaid_no_supplier', 'لما المورّد "مش فاكر"، الشراء لازم يبقى مدفوع كله: مفيش حد نسجل عليه الباقي.');
+    let dueOn: string | null = null;
+    if (body.dueOn !== undefined && body.dueOn !== null && body.dueOn !== '') {
+      if (!isDayText(body.dueOn)) return fail(c, 400, 'invalid_due', 'ميعاد السداد مش مظبوط. اختار اليوم من التقويم.');
+      if (paidNow === total) return fail(c, 400, 'invalid_due', 'ميعاد السداد بيتكتب بس لما يكون فيه باقي.');
+      if (body.dueOn < purchasedOn) return fail(c, 400, 'invalid_due', 'ميعاد السداد قبل يوم الشراء.');
+      dueOn = body.dueOn;
+    }
     const found = await db.select({ id: products.id }).from(products).where(inArray(products.id, lines.map((l) => l.productId)));
     if (found.length !== lines.length) return fail(c, 400, 'unknown_product', 'فيه منتج مش موجود. حدّث الصفحة وجرّب تاني.');
 
     const created = await db.transaction(async (tx) => {
-      const [inserted] = await tx.insert(purchases).values({ id, supplierId, purchasedOn, paidFrom, total, createdBy: user.id }).onConflictDoNothing().returning({ id: purchases.id });
+      const [inserted] = await tx
+        .insert(purchases)
+        .values({ id, supplierId, purchasedOn, paidFrom, total, paidNow, dueOn, createdBy: user.id })
+        .onConflictDoNothing()
+        .returning({ id: purchases.id, number: purchases.number });
       if (!inserted) return false; // saved a moment ago by the same screen
       // Lock the products (in a fixed order) so two purchases of the same product never mix up the average.
       const locked = await tx.select().from(products).where(inArray(products.id, lines.map((l) => l.productId))).orderBy(asc(products.id)).for('update');
       for (const line of lines) {
         const p = locked.find((x) => x.id === line.productId)!;
         const costChanged = p.lastCost !== line.unitCost;
+        const newPrice = line.newPrice !== undefined && line.newPrice !== p.defaultPrice ? line.newPrice : null;
         const [pl] = await tx
           .insert(purchaseLines)
           .values({
@@ -197,11 +230,15 @@ export function purchaseRoutes(db: Db) {
             lastCostBefore: p.lastCost,
             lastSupplierIdBefore: p.lastSupplierId,
             costChanged,
+            sellPriceBefore: newPrice === null ? null : p.defaultPrice,
           })
           .returning({ id: purchaseLines.id });
         await tx.insert(stockMovements).values({ productId: p.id, type: 'purchase', qtyDelta: line.qty, unitCost: line.unitCost, sourceId: pl!.id, createdBy: user.id });
         if (costChanged) {
           await tx.insert(priceHistory).values({ productId: p.id, kind: 'cost', price: line.unitCost, supplierId, source: 'purchase', sourceId: pl!.id, createdBy: user.id });
+        }
+        if (newPrice !== null) {
+          await tx.insert(priceHistory).values({ productId: p.id, kind: 'sell', price: newPrice, source: 'purchase', sourceId: pl!.id, reason: newPriceReason(inserted.number), createdBy: user.id });
         }
         await tx
           .update(products)
@@ -210,6 +247,7 @@ export function purchaseRoutes(db: Db) {
             avgCost: weightedAverage(p.onHand, p.avgCost, line.qty, line.unitCost),
             lastCost: line.unitCost,
             lastSupplierId: supplierId,
+            ...(newPrice !== null && { defaultPrice: newPrice }),
           })
           .where(eq(products.id, p.id));
       }
@@ -230,7 +268,9 @@ export function purchaseRoutes(db: Db) {
   });
 
   // Owner decision 4: cancel while none of its products was bought or sold since. Stock, average cost,
-  // last cost and last supplier go back exactly; the purchase stays, marked cancelled; nothing is deleted.
+  // last cost and last supplier go back exactly; a selling price set by the purchase goes back too (a new
+  // price_history row), unless it was changed again since; the purchase stays, marked cancelled; nothing is
+  // deleted. What was paid when buying stays paid (owner adjustments item 12: a credit with the supplier).
   app.post('/:id/cancel', requireOwner, async (c) => {
     const user = c.get('user');
     const id = c.req.param('id');
@@ -241,8 +281,17 @@ export function purchaseRoutes(db: Db) {
       if (!p) return 'not_found' as const;
       if (p.cancelledAt) return 'already' as const;
       const lines = await tx.select().from(purchaseLines).where(eq(purchaseLines.purchaseId, id));
-      await tx.select({ id: products.id }).from(products).where(inArray(products.id, lines.map((l) => l.productId))).orderBy(asc(products.id)).for('update');
+      const locked = await tx
+        .select({ id: products.id, defaultPrice: products.defaultPrice })
+        .from(products)
+        .where(inArray(products.id, lines.map((l) => l.productId)))
+        .orderBy(asc(products.id))
+        .for('update');
       if (await movedSince(tx, id)) return 'moved' as const;
+      const setPrices = await tx
+        .select({ sourceId: priceHistory.sourceId, price: priceHistory.price })
+        .from(priceHistory)
+        .where(and(eq(priceHistory.kind, 'sell'), eq(priceHistory.source, 'purchase'), inArray(priceHistory.sourceId, lines.map((l) => l.id))));
 
       for (const l of lines) {
         await tx.insert(stockMovements).values({ productId: l.productId, type: 'purchase', qtyDelta: -l.qty, unitCost: l.unitCost, sourceId: l.id, createdBy: user.id });
@@ -261,6 +310,12 @@ export function purchaseRoutes(db: Db) {
             reason: cancelReason(p.number),
             createdBy: user.id,
           });
+        }
+        const setPrice = setPrices.find((x) => x.sourceId === l.id)?.price;
+        const priceNow = locked.find((x) => x.id === l.productId)!.defaultPrice;
+        if (l.sellPriceBefore !== null && setPrice === priceNow) {
+          await tx.update(products).set({ defaultPrice: l.sellPriceBefore }).where(eq(products.id, l.productId));
+          await tx.insert(priceHistory).values({ productId: l.productId, kind: 'sell', price: l.sellPriceBefore, source: 'manual', sourceId: l.id, reason: cancelReason(p.number), createdBy: user.id });
         }
       }
       await tx.update(purchases).set({ cancelledAt: sql`now()`, cancelledBy: user.id }).where(and(eq(purchases.id, id), isNull(purchases.cancelledAt)));
