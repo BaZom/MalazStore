@@ -1,23 +1,32 @@
-// mockups/purchase.html — who we bought from (required), the goods with the real cost per piece, and where
-// the money came from. Users who may see costs get the last price and where it came from on each line;
-// others type what they paid and see no earlier costs (owner decision 5). The confirm button works once:
-// the screen's id makes the server save it once even if it is sent twice.
+// mockups/purchase.html — when we bought it (today by default, or a past day for stock already on the shelf),
+// who we bought from (required; "مش فاكر" only for past days), the goods with the real cost per piece, and
+// where the money came from (past days: always from outside the drawer). Users who may see costs get the
+// last price and where it came from on each line; others type what they paid and see no earlier costs
+// (owner decision 5). What is typed is kept on the device (owner review 2026-12-23) until it is saved or
+// "امسح"; its id is kept with it, so the server saves it once even if it is sent twice.
 import { useEffect, useRef, useState } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
 import { productCount } from '../../shared/plural.ts';
 import { thumbText, type Product } from '../../shared/products.ts';
 import { MAX_QTY } from '../../shared/stock.ts';
-import { PAID_FROM_LABELS, type PaidFrom, type PurchaseView, type SupplierOption, type SupplierPrice } from '../../shared/purchasing.ts';
+import { cairoToday, PAID_FROM_LABELS, type PaidFrom, type PurchaseView, type SupplierOption, type SupplierPrice } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
+import { draftKey, useDraft } from '../draft.ts';
 import { Icon } from '../Icon.tsx';
 import { navigate } from '../nav.ts';
-import { count, errorText, newId, NoticeBox, priceWhen, StockBadge, type Notice } from '../ui.tsx';
+import { count, dayMonth, errorText, newId, NoticeBox, priceWhen, StockBadge, type Notice } from '../ui.tsx';
 import { NewProductForm, ProductPicker, SupplierForm } from './InlineForms.tsx';
 
-type Line = { product: Product; qty: string; cost: string };
+type Line = { productId: string; qty: string; cost: string };
+
+/** The purchase being entered, as kept on the device. purchasedOn '' = today. */
+type Draft = { id: string; purchasedOn: string; supplierId: string; paidFrom: PaidFrom; lines: Line[]; newProduct: boolean };
+
+const blankDraft = (): Draft => ({ id: newId(), purchasedOn: '', supplierId: '', paidFrom: 'outside', lines: [], newProduct: false });
 
 const NEW_SUPPLIER = '__new__';
+const NO_SUPPLIER = '__none__'; // "مش فاكر": past days only
 
 /** "+100، +12%" against the last cost. */
 function diffText(cost: number, last: number) {
@@ -32,58 +41,107 @@ const parseQty = (q: string) => (/^\d+$/.test(q.trim()) ? Number(q.trim()) : nul
 export function Purchase({ me }: { me: Me }) {
   const costs = can(me, 'viewCosts');
   const owner = me.role === 'owner';
-  const [id] = useState(newId);
+  const mayAddProducts = can(me, 'addProducts');
+  const [draft, setDraft, clearDraft] = useDraft(draftKey('purchase', me.id), blankDraft);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [supplierId, setSupplierId] = useState('');
-  const [lines, setLines] = useState<Line[]>([]);
   const [lastPrice, setLastPrice] = useState<Record<string, SupplierPrice | null>>({});
-  const [paidFrom, setPaidFrom] = useState<PaidFrom>('outside');
-  const [adding, setAdding] = useState<{ kind: 'supplier' } | { kind: 'product'; barcode: string } | null>(null);
+  const [addingSupplier, setAddingSupplier] = useState(false);
+  const [prefill, setPrefill] = useState<string | undefined>(undefined);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const asked = useRef(new Set<string>());
+
+  const today = cairoToday();
+  const day = draft.purchasedOn || today;
+  const pastDated = day < today;
+  const change = (c: Partial<Draft>) => setDraft((d) => ({ ...d, ...c }));
 
   useEffect(() => {
     Promise.all([api<{ products: Product[] }>('/api/products'), api<{ suppliers: (SupplierOption & { active?: boolean })[] }>('/api/suppliers')]).then(
       ([p, s]) => {
         setProducts(p.products);
         setSuppliers(s.suppliers.filter((x) => x.active !== false));
+        // "اشتري منه" from a product page: add it once (a reload must not add it again).
         const start = new URLSearchParams(window.location.search).get('product');
         const first = start && p.products.find((x) => x.id === start);
-        if (first) addLine(first);
+        if (first) addLine(first, false);
+        if (start) window.history.replaceState(null, '', '/purchase');
       },
       (err: unknown) => setLoadError(errorText(err)),
     );
   }, []);
 
-  function addLine(product: Product) {
-    setNotice(null);
-    setHighlight(product.id);
-    // Owner decision 9: the same product goes to its existing line.
-    setLines((ls) => (ls.some((l) => l.product.id === product.id) ? ls.map((l) => (l.product.id === product.id ? { ...l, qty: String((parseQty(l.qty) ?? 0) + 1) } : l)) : [...ls, { product, qty: '1', cost: '' }]));
-    if (costs && !(product.id in lastPrice)) {
-      api<{ supplierPrices?: SupplierPrice[] }>(`/api/products/${product.id}`).then(
-        (r) => setLastPrice((m) => ({ ...m, [product.id]: r.supplierPrices?.[0] ?? null })),
+  // The last price of each line's product (users who see costs), also for lines restored from the draft.
+  useEffect(() => {
+    if (!costs) return;
+    for (const l of draft.lines) {
+      if (asked.current.has(l.productId)) continue;
+      asked.current.add(l.productId);
+      api<{ supplierPrices?: SupplierPrice[] }>(`/api/products/${l.productId}`).then(
+        (r) => setLastPrice((m) => ({ ...m, [l.productId]: r.supplierPrices?.[0] ?? null })),
         () => {},
       );
     }
+  }, [draft.lines]);
+
+  /** Owner decision 9: the same product picked again goes to its line (+1); from "اشتري منه" it is only shown. */
+  function addLine(product: Product, addOne = true) {
+    setNotice(null);
+    setHighlight(product.id);
+    setDraft((d) => {
+      if (!d.lines.some((l) => l.productId === product.id)) return { ...d, lines: [...d.lines, { productId: product.id, qty: '1', cost: '' }] };
+      if (!addOne) return d;
+      return { ...d, lines: d.lines.map((l) => (l.productId === product.id ? { ...l, qty: String((parseQty(l.qty) ?? 0) + 1) } : l)) };
+    });
   }
 
-  const update = (productId: string, change: Partial<Line>) => setLines((ls) => ls.map((l) => (l.product.id === productId ? { ...l, ...change } : l)));
-  const remove = (productId: string) => setLines((ls) => ls.filter((l) => l.product.id !== productId));
+  const update = (productId: string, c: Partial<Line>) => setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.productId === productId ? { ...l, ...c } : l)) }));
+  const remove = (productId: string) => setDraft((d) => ({ ...d, lines: d.lines.filter((l) => l.productId !== productId) }));
 
+  function setDay(value: string) {
+    setNotice(null);
+    const on = !value || value === today ? '' : value;
+    // "مش فاكر" is for past days only: back to today means picking a supplier again.
+    setDraft((d) => ({ ...d, purchasedOn: on, supplierId: !on && d.supplierId === NO_SUPPLIER ? '' : d.supplierId }));
+  }
+
+  function openNewProduct(text: string) {
+    setPrefill(text || undefined);
+    change({ newProduct: true });
+  }
+
+  function startOver() {
+    if (!window.confirm('تمسح الشراء ده وتبدأ من الأول؟ اللي كتبته هيتمسح.')) return;
+    clearDraft();
+    setNotice(null);
+    setPrefill(undefined);
+    setAddingSupplier(false);
+  }
+
+  if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
+  if (!products) return null;
+
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const lines = draft.lines.flatMap((l) => {
+    const product = byId.get(l.productId);
+    return product ? [{ ...l, product }] : [];
+  });
   const totals = lines.map((l) => (parseQty(l.qty) ?? 0) * (parsePounds(l.cost) ?? 0));
   const total = totals.reduce((a, b) => a + b, 0);
   const pieceCount = lines.reduce((n, l) => n + (parseQty(l.qty) ?? 0), 0);
-  const supplier = suppliers.find((s) => s.id === supplierId);
+  const supplier = suppliers.find((s) => s.id === draft.supplierId);
+  const noSupplier = pastDated && draft.supplierId === NO_SUPPLIER;
+  const started = lines.length > 0 || draft.supplierId !== '' || draft.purchasedOn !== '';
 
   async function confirm() {
     if (sending.current) return; // a double tap sends once (the server also saves this id once)
     setNotice(null);
-    if (!supplier) return setNotice({ kind: 'bad', text: 'اختار اشترينا من مين الأول.' });
+    if (day > today) return setNotice({ kind: 'bad', text: 'التاريخ ده لسه مجاش. اختار النهارده أو يوم فات.' });
+    if (!supplier && !noSupplier) return setNotice({ kind: 'bad', text: pastDated ? 'اختار اشترينا من مين الأول، أو "مش فاكر".' : 'اختار اشترينا من مين الأول.' });
     if (lines.length === 0) return setNotice({ kind: 'bad', text: 'ضيف منتج واحد على الأقل.' });
     const body = [];
     for (const l of lines) {
@@ -96,18 +154,25 @@ export function Purchase({ me }: { me: Me }) {
     sending.current = true;
     setBusy(true);
     try {
-      const { purchase } = await api<{ purchase: PurchaseView }>('/api/purchases', { method: 'POST', body: { id, supplierId: supplier.id, paidFrom, lines: body } });
+      const { purchase } = await api<{ purchase: PurchaseView }>('/api/purchases', {
+        method: 'POST',
+        body: {
+          id: draft.id,
+          purchasedOn: draft.purchasedOn || undefined, // missing = today on the server's clock
+          supplierId: noSupplier ? null : supplier!.id,
+          paidFrom: pastDated ? 'outside' : draft.paidFrom,
+          lines: body,
+        },
+      });
+      clearDraft();
       navigate(`/purchases/${purchase.id}?done=1`);
       return;
     } catch (err) {
-      setNotice({ kind: 'bad', text: errorText(err) });
+      setNotice({ kind: 'bad', text: errorText(err) }); // the draft keeps its id: a retry can't save twice
     }
     sending.current = false;
     setBusy(false);
   }
-
-  if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
-  if (!products) return null;
 
   return (
     <>
@@ -121,6 +186,21 @@ export function Purchase({ me }: { me: Me }) {
         <div className="stack">
           <section className="card stack tight">
             <div className="field">
+              <label htmlFor="day">اشترينا إمتى؟</label>
+              <div className="row">
+                <input className="input" id="day" type="date" max={today} value={day} onChange={(e) => setDay(e.target.value)} style={{ flex: '1 1 200px', minWidth: 0 }} />
+                {pastDated && (
+                  <button className="btn btn-outline btn-sm" type="button" style={{ minHeight: 48 }} onClick={() => setDay('')}>النهارده</button>
+                )}
+              </div>
+              <span className="hint">
+                {pastDated
+                  ? `شراء بتاريخ قديم (${dayMonth(day)}): للبضاعة اللي كانت في المحل قبل السيستم أو فاتورة فاتت. بيتحسب في شهر التاريخ ده.`
+                  : 'النهارده. لو البضاعة دي متشترية قبل كده (موجودة في المحل من زمان)، اختار يوم الشراء.'}
+              </span>
+            </div>
+
+            <div className="field">
               <label htmlFor="sup">اشترينا من مين؟ <span style={{ color: 'var(--tomato)' }}>*</span></label>
               <div className="row">
                 <select
@@ -128,44 +208,54 @@ export function Purchase({ me }: { me: Me }) {
                   id="sup"
                   required
                   style={{ flex: '1 1 220px', minWidth: 0 }}
-                  value={supplierId}
-                  onChange={(e) => (e.target.value === NEW_SUPPLIER ? setAdding({ kind: 'supplier' }) : setSupplierId(e.target.value))}
+                  value={supplier || noSupplier ? draft.supplierId : ''}
+                  onChange={(e) => (e.target.value === NEW_SUPPLIER ? setAddingSupplier(true) : change({ supplierId: e.target.value }))}
                 >
                   <option value="" disabled>اختار المورّد…</option>
+                  {pastDated && <option value={NO_SUPPLIER}>مش فاكر</option>}
                   {suppliers.map((s) => (
                     <option key={s.id} value={s.id}>{s.area ? `${s.name} · ${s.area}` : s.name}</option>
                   ))}
                   <option value={NEW_SUPPLIER}>+ ضيف مورّد جديد</option>
                 </select>
-                <button className="btn btn-outline btn-sm" type="button" style={{ minHeight: 48 }} onClick={() => setAdding({ kind: 'supplier' })}>
+                <button className="btn btn-outline btn-sm" type="button" style={{ minHeight: 48 }} onClick={() => setAddingSupplier(true)}>
                   <Icon name="plus" size={18} />
                   مورّد جديد
                 </button>
               </div>
-              <span className="hint">المحل أو التاجر اللي جبنا منه البضاعة دي. الشراء الواحد بيبقى من مورّد واحد.</span>
+              <span className="hint">
+                المحل أو التاجر اللي جبنا منه البضاعة دي. الشراء الواحد بيبقى من مورّد واحد.
+                {pastDated && ' لو مش فاكر، اختار "مش فاكر".'}
+              </span>
             </div>
-            {adding?.kind === 'supplier' && (
+            {addingSupplier && (
               <SupplierForm
                 withArea={owner}
-                onCancel={() => setAdding(null)}
+                onCancel={() => setAddingSupplier(false)}
                 onSaved={(s) => {
                   setSuppliers((list) => [...list, s].sort((a, b) => a.name.localeCompare(b.name)));
-                  setSupplierId(s.id);
-                  setAdding(null);
+                  change({ supplierId: s.id });
+                  setAddingSupplier(false);
                 }}
               />
             )}
           </section>
 
-          <ProductPicker products={products} onPick={addLine} onUnknownBarcode={can(me, 'addProducts') ? (barcode) => setAdding({ kind: 'product', barcode }) : undefined} />
-          {adding?.kind === 'product' && (
+          <ProductPicker products={products} onPick={(p) => addLine(p)} onNew={mayAddProducts ? openNewProduct : undefined} />
+          {draft.newProduct && mayAddProducts && (
             <NewProductForm
-              barcode={adding.barcode}
-              onCancel={() => setAdding(null)}
+              key={prefill ?? ''}
+              me={me}
+              prefill={prefill}
+              onCancel={() => {
+                setPrefill(undefined);
+                change({ newProduct: false });
+              }}
               onSaved={(p) => {
                 setProducts((list) => (list && !list.some((x) => x.id === p.id) ? [...list, p] : list));
+                setPrefill(undefined);
+                change({ newProduct: false });
                 addLine(p);
-                setAdding(null);
               }}
             />
           )}
@@ -177,17 +267,18 @@ export function Purchase({ me }: { me: Me }) {
             </div>
             {lines.length === 0 && <div className="empty small">دوّر على المنتج فوق أو امسح الباركود عشان تضيفه.</div>}
             {lines.map((l, i) => (
-              <div key={l.product.id}>
+              <div key={l.productId}>
                 {i > 0 && <div className="divider" />}
                 <LineEditor
                   line={l}
+                  product={l.product}
                   lineTotal={totals[i]!}
                   costs={costs}
                   owner={owner}
-                  last={lastPrice[l.product.id]}
-                  highlight={highlight === l.product.id}
-                  onChange={(change) => update(l.product.id, change)}
-                  onRemove={() => remove(l.product.id)}
+                  last={lastPrice[l.productId]}
+                  highlight={highlight === l.productId}
+                  onChange={(c) => update(l.productId, c)}
+                  onRemove={() => remove(l.productId)}
                 />
               </div>
             ))}
@@ -196,16 +287,23 @@ export function Purchase({ me }: { me: Me }) {
           <section className="card stack">
             <fieldset style={{ border: 0, padding: 0, margin: 0 }} className="stack tight">
               <legend className="label" style={{ marginBottom: 8 }}>الفلوس اتدفعت منين؟</legend>
-              <div className="grid g2">
-                <label className="choice">
-                  <input type="radio" name="paid" checked={paidFrom === 'outside'} onChange={() => setPaidFrom('outside')} />
-                  <span>{PAID_FROM_LABELS.outside}<small>صاحب المحل دفع من جيبه</small></span>
-                </label>
-                <label className="choice">
-                  <input type="radio" name="paid" checked={paidFrom === 'drawer'} onChange={() => setPaidFrom('drawer')} />
-                  <span>{PAID_FROM_LABELS.drawer}<small>هتتخصم في قفل اليوم</small></span>
-                </label>
-              </div>
+              {pastDated ? (
+                <div className="alert a-info">
+                  <Icon name="info" size={18} />
+                  <span>شراء بتاريخ قديم بيتسجل <b>{PAID_FROM_LABELS.outside}</b>، ومش بيتخصم من درج النهارده.</span>
+                </div>
+              ) : (
+                <div className="grid g2">
+                  <label className="choice">
+                    <input type="radio" name="paid" checked={draft.paidFrom === 'outside'} onChange={() => change({ paidFrom: 'outside' })} />
+                    <span>{PAID_FROM_LABELS.outside}<small>صاحب المحل دفع من جيبه</small></span>
+                  </label>
+                  <label className="choice">
+                    <input type="radio" name="paid" checked={draft.paidFrom === 'drawer'} onChange={() => change({ paidFrom: 'drawer' })} />
+                    <span>{PAID_FROM_LABELS.drawer}<small>هتتخصم في قفل اليوم</small></span>
+                  </label>
+                </div>
+              )}
             </fieldset>
           </section>
         </div>
@@ -213,10 +311,14 @@ export function Purchase({ me }: { me: Me }) {
         <aside className="stack">
           <section className="card">
             <h2 style={{ marginBottom: 6 }}>مراجعة الشراء</h2>
-            <div className="kv"><span className="k">المورّد</span><span className="v">{supplier?.name ?? <span className="muted" style={{ fontWeight: 400 }}>لسه مختارتش</span>}</span></div>
+            <div className="kv"><span className="k">التاريخ</span><span className="v">{pastDated ? dayMonth(day) : `النهارده · ${dayMonth(day)}`}</span></div>
+            <div className="kv">
+              <span className="k">المورّد</span>
+              <span className="v">{supplier?.name ?? (noSupplier ? 'مش فاكر' : <span className="muted" style={{ fontWeight: 400 }}>لسه مختارتش</span>)}</span>
+            </div>
             <div className="kv"><span className="k">عدد القطع</span><span className="v">{count(pieceCount)}</span></div>
             {lines.map((l) => (
-              <div className="kv" key={l.product.id}>
+              <div className="kv" key={l.productId}>
                 <span className="k">{l.product.name} بعد الشراء</span>
                 <span className="v">{l.product.onHand} ← {count(l.product.onHand + (parseQty(l.qty) ?? 0))}</span>
               </div>
@@ -228,17 +330,14 @@ export function Purchase({ me }: { me: Me }) {
             </button>
             <p className="small muted" style={{ marginTop: 10, textAlign: 'center' }}>الزرار بيشتغل مرة واحدة بس، حتى لو اتداس مرتين.</p>
           </section>
-          {can(me, 'addProducts') && (
-            <button className="btn btn-ghost btn-block" type="button" onClick={() => setAdding({ kind: 'product', barcode: '' })}>
-              <Icon name="plus" />
-              منتج مش متسجل؟ ضيفه
-            </button>
-          )}
-          {owner && (
-            <a className="btn btn-ghost btn-block" href="/opening-stock">
-              <Icon name="file" />
-              الرصيد الافتتاحي (من الدفتر)
-            </a>
+          {started && (
+            <section className="card stack tight">
+              <p className="small muted">اللي كتبته محفوظ على الجهاز ده لحد ما تأكّد الشراء، حتى لو خرجت من الصفحة أو قفلت الموبايل.</p>
+              <button className="btn btn-ghost btn-block" type="button" disabled={busy} onClick={startOver}>
+                <Icon name="x" />
+                امسح وابدأ من الأول
+              </button>
+            </section>
           )}
         </aside>
       </div>
@@ -248,6 +347,7 @@ export function Purchase({ me }: { me: Me }) {
 
 function LineEditor({
   line,
+  product: p,
   lineTotal,
   costs,
   owner,
@@ -257,6 +357,7 @@ function LineEditor({
   onRemove,
 }: {
   line: Line;
+  product: Product;
   lineTotal: number;
   costs: boolean;
   owner: boolean;
@@ -265,7 +366,6 @@ function LineEditor({
   onChange: (change: Partial<Line>) => void;
   onRemove: () => void;
 }) {
-  const p = line.product;
   const qty = parseQty(line.qty);
   const cost = line.cost.trim() ? parsePounds(line.cost) : null;
   const costId = `cost-${p.id}`;
@@ -326,7 +426,7 @@ function CostNote({ product, cost, last, owner }: { product: Product; cost: numb
   return (
     <>
       {lastCost === null ? (
-        <div className="alert a-info"><Icon name="info" size={18} /><span>أول سعر شراء للمنتج ده. هيبدأ بيه تاريخ الأسعار.</span></div>
+        <div className="alert a-info"><Icon name="info" size={18} /><span>أول سعر شراء للمنتج ده. هيبدأ بيه تاريخ الأسعار{history}.</span></div>
       ) : cost !== lastCost ? (
         <div className="alert a-info">
           <Icon name="trend" size={18} />

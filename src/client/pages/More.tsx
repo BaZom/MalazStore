@@ -24,7 +24,7 @@ export function More({ me }: { me: Me }) {
           ))}
         </div>
       )}
-      <button className="btn btn-outline btn-block" type="button" style={{ marginTop: 20 }} onClick={logout}>
+      <button className="btn btn-outline btn-block" type="button" style={{ marginTop: 20 }} onClick={() => void logout(me.id)}>
         <Icon name="logout" />
         خروج
       </button>

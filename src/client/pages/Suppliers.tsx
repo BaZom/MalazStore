@@ -16,8 +16,8 @@ const monthName = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', ti
 
 function listMeta(s: Supplier): string {
   const parts = [s.area];
-  if (s.purchaseCount) parts.push(times(s.purchaseCount), `آخر شراء ${dayMonth(s.lastPurchaseAt!)}`);
-  else parts.push(s.inOpening ? 'من الدفتر · مفيش مشتريات على السيستم لسه' : 'مفيش مشتريات لسه');
+  if (s.purchaseCount) parts.push(times(s.purchaseCount), `آخر شراء ${dayMonth(s.lastPurchaseOn!)}`);
+  else parts.push('مفيش مشتريات لسه');
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -161,7 +161,7 @@ function SupplierPage({ id, onChange }: { id: string; onChange: (s: Supplier) =>
           <div className="label">آخر شراء</div>
           {detail.lastPurchase ? (
             <>
-              <div className="value" style={{ fontSize: 22 }}>{dayMonth(detail.lastPurchase.at)}</div>
+              <div className="value" style={{ fontSize: 22 }}>{dayMonth(detail.lastPurchase.purchasedOn)}</div>
               <div className="sub"><a href={`/purchases/${detail.lastPurchase.id}`} style={{ textDecoration: 'none' }} className="ltr">{purchaseNumber(detail.lastPurchase.number)}</a></div>
             </>
           ) : (
@@ -192,7 +192,7 @@ function SupplierPage({ id, onChange }: { id: string; onChange: (s: Supplier) =>
                     </td>
                     <td data-label="آخر سعر" className="n bold">{formatMoney(p.price)}</td>
                     <td data-label="إمتى">
-                      {dayMonth(p.at)} · {p.source === 'opening' ? 'من الدفتر' : <a className="ltr" href={`/purchases/${p.purchaseId}`}>{purchaseNumber(p.purchaseNumber!)}</a>}
+                      {dayMonth(p.at)} · {p.source === 'opening' ? 'رصيد افتتاحي' : <a className="ltr" href={`/purchases/${p.purchaseId}`}>{purchaseNumber(p.purchaseNumber!)}</a>}
                     </td>
                     <td data-label="مقارنة"><Comparison row={p} /></td>
                   </tr>
@@ -216,7 +216,7 @@ function SupplierPage({ id, onChange }: { id: string; onChange: (s: Supplier) =>
             <a className="tl-item" key={p.id} href={`/purchases/${p.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
               <span className="tl-dot buy"><Icon name="box" size={18} /></span>
               <div style={{ flex: 1 }}>
-                <div className="bold"><span className="ltr">{purchaseNumber(p.number)}</span> · {dayMonth(p.at)} {p.cancelled && <span className="badge b-out">اتلغى</span>}</div>
+                <div className="bold"><span className="ltr">{purchaseNumber(p.number)}</span> · {dayMonth(p.purchasedOn)} {p.cancelled && <span className="badge b-out">اتلغى</span>}</div>
                 <div className="small muted">{[...p.lines.map((l) => `${l.name} × ${l.qty}`), pieces(p.pieces), PAID_FROM_LABELS[p.paidFrom]].join(' · ')}</div>
               </div>
               <div className="bold tnum" style={p.cancelled ? { textDecoration: 'line-through' } : undefined}>{formatMoney(p.total)}</div>
@@ -246,7 +246,7 @@ function Comparison({ row }: { row: SupplierDetail['products'][number] }) {
   const badge = diff > 0 ? <span className="badge b-low">أغلى بـ {formatAmount(diff)}</span> : diff < 0 ? <span className="badge b-ok">أرخص بـ {formatAmount(-diff)}</span> : <span className="badge b-info">نفس السعر</span>;
   return (
     <span>
-      {badge} <span className="small muted">{o.supplierName} {formatAmount(o.price)}{o.source === 'opening' ? ' (من الدفتر)' : ''}</span>
+      {badge} <span className="small muted">{o.supplierName} {formatAmount(o.price)}{o.source === 'opening' ? ' (رصيد افتتاحي)' : ''}</span>
     </span>
   );
 }

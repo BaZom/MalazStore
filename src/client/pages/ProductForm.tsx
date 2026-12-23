@@ -1,10 +1,12 @@
 // mockups/product-new.html — new product, and the edit form (name, second name, category; never prices).
-// A similar name only warns; a barcode already on another product is refused.
+// A similar name only warns; a barcode already on another product is refused. A new product being typed is
+// kept on the device (owner review 2026-12-23) until it is saved or "امسح".
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatMoney, parsePounds } from '../../shared/money.ts';
 import type { Me } from '../../shared/permissions.ts';
 import { cleanBarcode, isValidBarcode, pricesProblem, type Product } from '../../shared/products.ts';
 import { api, ApiError } from '../api.ts';
+import { draftKey, useDraft } from '../draft.ts';
 import { Icon } from '../Icon.tsx';
 import { navigate } from '../nav.ts';
 import { errorText, NoticeBox, ProductRow, type Notice } from '../ui.tsx';
@@ -14,6 +16,9 @@ const NEW_CATEGORY = '__new__';
 
 type Problem = { kind: 'similar'; products: Product[] } | { kind: 'barcode'; message: string; product: Product } | null;
 
+type Fields = { name: string; altName: string; barcode: string; price: string; min: string; category: string; newCategory: string };
+const blankFields = (): Fields => ({ name: '', altName: '', barcode: '', price: '', min: '', category: NO_CATEGORY, newCategory: '' });
+
 export function ProductForm({ me, id }: { me: Me; id?: string }) {
   const editing = id !== undefined;
   const [loaded, setLoaded] = useState(!editing);
@@ -21,13 +26,18 @@ export function ProductForm({ me, id }: { me: Me; id?: string }) {
   const [current, setCurrent] = useState<Product | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
 
-  const [name, setName] = useState('');
-  const [altName, setAltName] = useState('');
-  const [barcode, setBarcode] = useState(() => new URLSearchParams(window.location.search).get('barcode') ?? '');
-  const [price, setPrice] = useState('');
-  const [min, setMin] = useState('');
-  const [category, setCategory] = useState(NO_CATEGORY);
-  const [newCategory, setNewCategory] = useState('');
+  // A barcode handed over by the scanner starts a fresh form; otherwise a new product's draft comes back.
+  const scanned = editing ? null : new URLSearchParams(window.location.search).get('barcode');
+  const [fields, setFields, clearFields] = useDraft(editing ? null : draftKey('product-new', me.id), blankFields, scanned ? { ...blankFields(), barcode: scanned } : undefined);
+  const { name, altName, barcode, price, min, category, newCategory } = fields;
+  const set = (change: Partial<Fields>) => setFields((f) => ({ ...f, ...change }));
+  const setName = (name: string) => set({ name });
+  const setAltName = (altName: string) => set({ altName });
+  const setBarcode = (barcode: string) => set({ barcode });
+  const setPrice = (price: string) => set({ price });
+  const setMin = (min: string) => set({ min });
+  const setCategory = (category: string) => set({ category });
+  const setNewCategory = (newCategory: string) => set({ newCategory });
 
   const [problem, setProblem] = useState<Problem>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -42,9 +52,7 @@ export function ProductForm({ me, id }: { me: Me; id?: string }) {
     api<{ product: Product }>(`/api/products/${id}`).then(
       ({ product }) => {
         setCurrent(product);
-        setName(product.name);
-        setAltName(product.altName ?? '');
-        setCategory(product.category ?? NO_CATEGORY);
+        set({ name: product.name, altName: product.altName ?? '', category: product.category ?? NO_CATEGORY });
         setLoaded(true);
       },
       (err: unknown) => setLoadError(errorText(err)),
@@ -75,6 +83,7 @@ export function ProductForm({ me, id }: { me: Me; id?: string }) {
       const { product } = editing
         ? await api<{ product: Product }>(`/api/products/${id}`, { method: 'PATCH', body })
         : await api<{ product: Product }>('/api/products', { method: 'POST', body });
+      clearFields();
       navigate(`/products/${product.id}`);
       return;
     } catch (err) {
@@ -190,7 +199,22 @@ export function ProductForm({ me, id }: { me: Me; id?: string }) {
             <NoticeBox notice={notice} />
             <div className="row">
               <button className="btn btn-primary" type="submit" disabled={busy}>{editing ? 'احفظ التعديل' : 'احفظ المنتج'}</button>
-              <a className="btn btn-ghost" href={editing ? `/products/${id}` : '/products'}>إلغاء</a>
+              {editing ? (
+                <a className="btn btn-ghost" href={`/products/${id}`}>إلغاء</a>
+              ) : (
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm('تمسح المنتج الجديد ده؟ اللي كتبته هيتمسح.')) {
+                      clearFields();
+                      navigate('/products');
+                    }
+                  }}
+                >
+                  امسح
+                </button>
+              )}
             </div>
           </section>
         </div>

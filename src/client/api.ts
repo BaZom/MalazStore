@@ -1,4 +1,5 @@
 // Small fetch wrapper for the API: JSON in and out, Arabic error messages from the server.
+import { clearDrafts } from './draft.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -46,7 +47,9 @@ export function takeLoggedOutNotice(): string | null {
   return notice;
 }
 
-export async function logout() {
+/** Logs out and forgets this user's unsaved forms on this device. */
+export async function logout(userId: string) {
+  clearDrafts(userId);
   await api('/api/logout', { method: 'POST' }).catch(() => {});
   window.location.href = '/';
 }

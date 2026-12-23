@@ -12,7 +12,6 @@ const SCREENS: Screen[] = [
   { path: '/products', label: 'المنتجات', icon: 'tag', block: 2 },
   { path: '/scan', label: 'امسح باركود', icon: 'barcode', block: 2 },
   { path: '/suppliers', label: 'المورّدين', icon: 'truck', block: 3 },
-  { path: '/opening-stock', label: 'الرصيد الافتتاحي', icon: 'file', block: 3 },
   { path: '/history', label: 'سجل العمليات', icon: 'list', block: 5 },
   { path: '/stock-count', label: 'الجرد', icon: 'clipboard', block: 5 },
   { path: '/alerts', label: 'التنبيهات', icon: 'bell', block: 5 },
@@ -60,7 +59,7 @@ export function bottomNav(me: Me): Screen[] {
 /** Tiles on the "more" page: the rest of the side menu that isn't on the bottom bar. */
 export function moreTiles(me: Me): Screen[] {
   if (me.role === 'owner') {
-    return list(me, ['/purchase', '/suppliers', '/history', '/stock-count', '/alerts', '/daily-close', '/employees', '/opening-stock', '/export']);
+    return list(me, ['/purchase', '/suppliers', '/history', '/stock-count', '/alerts', '/daily-close', '/employees', '/export']);
   }
   const bottom = bottomNav(me).map((s) => s.path);
   return sideNav(me).filter((s): s is Screen => s !== 'sep' && !bottom.includes(s.path));
@@ -87,10 +86,10 @@ export function purchaseRoute(path: string): string | null {
   return /^\/purchases\/([0-9a-f-]{36})$/i.exec(path)?.[1] ?? null;
 }
 
-/** The menu entry that is lit: product screens and scanning belong to "المنتجات", purchases and the opening stock to "شراء" (as in the mockups). */
+/** The menu entry that is lit: product screens and scanning belong to "المنتجات", saved purchases to "شراء" (as in the mockups). */
 export function navPath(path: string): string {
   if (path === '/scan' || path.startsWith('/products/')) return '/products';
-  if (path === '/opening-stock' || path.startsWith('/purchases/')) return '/purchase';
+  if (path.startsWith('/purchases/')) return '/purchase';
   return path;
 }
 

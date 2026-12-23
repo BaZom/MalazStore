@@ -1,4 +1,4 @@
-// mockups/purchase-done.html — the saved purchase. Users who may not see costs get quantities and the total
+// mockups/purchase-done.html — the saved purchase, with its date (past-dated ones marked). Users who may not see costs get quantities and the total
 // paid only (owner decision 5). Owner: cost changes, "غيّر سعر البيع" when a cost reached the selling
 // prices (decision 13), and cancel while none of its products moved since (decision 4).
 import { useEffect, useState } from 'react';
@@ -7,10 +7,13 @@ import { can, type Me } from '../../shared/permissions.ts';
 import { pieces } from '../../shared/plural.ts';
 import { thumbText } from '../../shared/products.ts';
 import { purchaseNumber } from '../../shared/stock.ts';
-import { PAID_FROM_LABELS, type PurchaseView } from '../../shared/purchasing.ts';
+import { cairoToday, PAID_FROM_LABELS, type PurchaseView } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
 import { Icon } from '../Icon.tsx';
 import { count, dayMonth, errorText, NoticeBox, type Notice } from '../ui.tsx';
+
+/** The Cairo day (YYYY-MM-DD) of a saved time. */
+const dayOf = (iso: string) => cairoToday(new Date(iso));
 
 export function PurchaseDone({ me, id }: { me: Me; id: string }) {
   const [purchase, setPurchase] = useState<PurchaseView | null>(null);
@@ -36,6 +39,8 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
   const firstCost = purchase.lines.filter((l) => l.costChanged && l.lastCostBefore == null);
   const tooHigh = purchase.lines.filter((l) => l.unitCost !== undefined && l.unitCost >= l.minPrice);
   const totalPieces = purchase.lines.reduce((n, l) => n + l.qty, 0);
+  const supplierName = purchase.supplierName ?? 'مش فاكر';
+  const pastDated = purchase.purchasedOn < dayOf(purchase.createdAt); // entered later than the day it was bought
 
   async function cancel() {
     if (!window.confirm(`تلغي الشراء ${number}؟ المخزون والتكلفة هيرجعوا زي ما كانوا قبله، والشراء هيفضل متسجل إنه اتلغى.`)) return;
@@ -58,7 +63,7 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
           <span className="check" style={cancelled ? { background: 'var(--line)' } : undefined}><Icon name={cancelled ? 'x' : 'check'} size={44} /></span>
           <h1>{cancelled ? `الشراء ${number} اتلغى` : fresh ? 'تمام! الشراء اتسجل' : `شراء ${number}`}</h1>
           <p className="muted">
-            {cancelled ? 'المخزون والتكلفة رجعوا زي ما كانوا قبله' : 'المخزون والتكلفة اتحدّثوا'} · شراء رقم <span className="ltr">{number}</span> · من {purchase.supplierName}
+            {cancelled ? 'المخزون والتكلفة رجعوا زي ما كانوا قبله' : 'المخزون والتكلفة اتحدّثوا'} · شراء رقم <span className="ltr">{number}</span> · {dayMonth(purchase.purchasedOn)} · {purchase.supplierName ? `من ${purchase.supplierName}` : 'المورّد: مش فاكر'}
           </p>
         </div>
 
@@ -84,7 +89,7 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
             <Icon name="trend" size={18} />
             <span>
               <b>سعر شراء {l.productName} اتغير: {formatAmount(l.lastCostBefore!)} ← {formatAmount(l.unitCost!)}</b>
-              {l.lastSupplierNameBefore && l.lastSupplierNameBefore !== purchase.supplierName ? ` (كان من ${l.lastSupplierNameBefore}، دلوقتي من ${purchase.supplierName})` : ''}. اتسجل في تاريخ الأسعار.
+              {l.lastSupplierNameBefore && l.lastSupplierNameBefore !== purchase.supplierName ? ` (كان من ${l.lastSupplierNameBefore}، دلوقتي من ${supplierName})` : ''}. اتسجل في تاريخ الأسعار.
               {owner && <> <a href={`/products/${l.productId}/history`}>شوف التاريخ</a></>}
             </span>
           </div>
@@ -105,8 +110,9 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
         <div>
           <div className="kv">
             <span className="k">المورّد</span>
-            <span className="v">{owner ? <a href={`/suppliers?id=${purchase.supplierId}`} style={{ textDecoration: 'none' }}>{purchase.supplierName}</a> : purchase.supplierName}</span>
+            <span className="v">{owner && purchase.supplierId ? <a href={`/suppliers?id=${purchase.supplierId}`} style={{ textDecoration: 'none' }}>{supplierName}</a> : supplierName}</span>
           </div>
+          <div className="kv"><span className="k">اشترينا يوم</span><span className="v">{dayMonth(purchase.purchasedOn)}{pastDated && ' (تاريخ قديم)'}</span></div>
           {costs && !cancelled && changed.map((l) => (
             <div className="kv" key={l.id}><span className="k">متوسط تكلفة {l.productName} دلوقتي</span><span className="v">{formatMoney(l.avgCostAfter!)}</span></div>
           ))}

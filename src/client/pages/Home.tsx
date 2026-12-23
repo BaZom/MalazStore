@@ -65,30 +65,21 @@ function OwnerSummary() {
       <section className="card">
         <div className="card-head"><h2>آخر العمليات</h2></div>
         {operations.length === 0 ? (
-          <div className="empty small">لسه مفيش عمليات. ابدأ بـ<a href="/opening-stock">الرصيد الافتتاحي</a> من الدفتر، أو سجّل <a href="/purchase">شراء</a>.</div>
+          <div className="empty small">
+            لسه مفيش عمليات. سجّل <a href="/purchase">شراء</a>: البضاعة اللي في المحل من قبل السيستم بتتسجل شراء بتاريخها القديم.
+          </div>
         ) : (
           <div className="timeline">
-            {operations.map((op) =>
-              op.kind === 'purchase' ? (
-                <a className="tl-item" key={op.id} href={`/purchases/${op.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                  <span className="tl-dot buy"><Icon name="box" size={18} /></span>
-                  <div style={{ flex: 1 }}>
-                    <div className="bold">شراء <span className="ltr">{purchaseNumber(op.number)}</span> · {op.byName} {op.cancelled && <span className="badge b-out">اتلغى</span>}</div>
-                    <div className="small muted">{op.names.join(' + ')} · {count(op.pieces)} · من {op.supplierName} · {dayMonth(op.at)}</div>
-                  </div>
-                  <div className="bold tnum" style={op.cancelled ? { textDecoration: 'line-through' } : undefined}>{formatMoney(op.total)}</div>
-                </a>
-              ) : (
-                <a className="tl-item" key={`opening-${op.at}`} href="/opening-stock" style={{ textDecoration: 'none', color: 'inherit' }}>
-                  <span className="tl-dot count"><Icon name="clipboard" size={18} /></span>
-                  <div style={{ flex: 1 }}>
-                    <div className="bold">{op.correction ? 'تصحيح الرصيد الافتتاحي' : 'رصيد افتتاحي'}</div>
-                    <div className="small muted">{op.correction ? productCount(op.products) : `نقلنا الدفتر للسيستم · ${productCount(op.products)} · ${count(op.pieces)}`} · {dayMonth(op.at)}</div>
-                  </div>
-                  {!op.correction && <div className="bold tnum">{formatMoney(op.value)}</div>}
-                </a>
-              ),
-            )}
+            {operations.map((op) => (
+              <a className="tl-item" key={op.id} href={`/purchases/${op.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                <span className="tl-dot buy"><Icon name="box" size={18} /></span>
+                <div style={{ flex: 1 }}>
+                  <div className="bold">شراء <span className="ltr">{purchaseNumber(op.number)}</span> · {op.byName} {op.cancelled && <span className="badge b-out">اتلغى</span>}</div>
+                  <div className="small muted">{op.names.join(' + ')} · {count(op.pieces)} · {op.supplierName ? `من ${op.supplierName}` : 'المورّد: مش فاكر'} · {dayMonth(op.purchasedOn)}</div>
+                </div>
+                <div className="bold tnum" style={op.cancelled ? { textDecoration: 'line-through' } : undefined}>{formatMoney(op.total)}</div>
+              </a>
+            ))}
           </div>
         )}
       </section>

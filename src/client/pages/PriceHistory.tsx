@@ -1,19 +1,22 @@
-// mockups/product-history.html — owner only. Selling-price changes (with reason), cost changes (opening,
-// purchases, cancels), a small chart, supplier comparison, stock, and the "change selling price" form.
-// Prices are never overwritten: each change is a new row. Sold prices arrive with block 04.
+// mockups/product-history.html — owner only. Selling-price changes (with reason), cost changes (purchases,
+// cancels, old opening-stock rows), a small chart, supplier comparison, stock, and the "change selling price"
+// form (kept as a draft on the device until saved). Prices are never overwritten: each change is a new row.
+// Sold prices arrive with block 04.
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
 import { changeCount, pieces } from '../../shared/plural.ts';
 import { OTHER_REASON, PRICE_REASONS, pricesProblem, thumbText, type PriceChange, type Product } from '../../shared/products.ts';
 import { purchaseNumber } from '../../shared/stock.ts';
+import type { Me } from '../../shared/permissions.ts';
 import type { SupplierPrice } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
+import { draftKey, useDraft } from '../draft.ts';
 import { Icon } from '../Icon.tsx';
 import { dayMonth, errorText, NoticeBox, priceWhen, StockBadge, supplierInitials, type Notice } from '../ui.tsx';
 
 type Detail = { product: Product; history: PriceChange[]; supplierPrices?: SupplierPrice[] };
 
-/** "جه منين" for a cost row: the purchase, the notebook, or the reason (cancel). */
+/** "جه منين" for a cost row: the purchase, the reason (cancel), or an old opening-stock row. */
 function costSource(h: PriceChange) {
   if (h.purchase) {
     return (
@@ -23,7 +26,7 @@ function costSource(h: PriceChange) {
       </>
     );
   }
-  if (h.source === 'opening') return h.reason ?? 'من الدفتر (رصيد افتتاحي)';
+  if (h.source === 'opening') return h.reason ?? 'رصيد افتتاحي';
   return h.reason ?? '—';
 }
 
@@ -41,7 +44,7 @@ function ChangeBadge({ price, before, upClass }: { price: number; before: number
   );
 }
 
-export function PriceHistory({ id }: { id: string }) {
+export function PriceHistory({ me, id }: { me: Me; id: string }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -81,7 +84,7 @@ export function PriceHistory({ id }: { id: string }) {
           <section className="card">
             <h2 style={{ marginBottom: 8 }}>سعر الشراء اتغير إمتى؟</h2>
             {cost.length === 0 ? (
-              <div className="empty small">لسه مفيش سعر شراء متسجل. أول ما تسجّل الرصيد الافتتاحي أو فاتورة شراء هيظهر هنا.</div>
+              <div className="empty small">لسه مفيش سعر شراء متسجل. أول ما تسجّل شراء للمنتج ده هيظهر هنا.</div>
             ) : (
               <div className="table-wrap">
                 <table className="t rt">
@@ -89,7 +92,7 @@ export function PriceHistory({ id }: { id: string }) {
                   <tbody>
                     {[...cost].reverse().map((h, i, rows) => (
                       <tr key={h.id}>
-                        <td className="main">{dayMonth(h.createdAt)}</td>
+                        <td className="main">{dayMonth(h.purchase?.purchasedOn ?? h.createdAt)}</td>
                         <td className="n bold" data-label="السعر">{formatMoney(h.price)}</td>
                         <td data-label="من مين">{h.supplierId ? <a href={`/suppliers?id=${h.supplierId}`} className="rowlink">{h.supplierName}</a> : h.source === 'opening' ? 'مش فاكر' : '—'}</td>
                         <td data-label="جه منين">{costSource(h)}</td>
@@ -138,7 +141,7 @@ export function PriceHistory({ id }: { id: string }) {
             <div className="kv"><span className="k">في المحل</span><span className="v"><StockBadge onHand={product.onHand} /></span></div>
           </section>
           {supplierPrices.length > 0 && <CompareSuppliers prices={supplierPrices} />}
-          <PriceForm product={product} onSaved={() => void load()} />
+          <PriceForm me={me} product={product} onSaved={() => void load()} />
         </aside>
       </div>
     </>
@@ -194,11 +197,14 @@ function CompareSuppliers({ prices }: { prices: SupplierPrice[] }) {
   );
 }
 
-function PriceForm({ product, onSaved }: { product: Product; onSaved: () => void }) {
-  const [price, setPrice] = useState(formatAmount(product.defaultPrice));
-  const [min, setMin] = useState(formatAmount(product.minPrice));
-  const [reason, setReason] = useState<string>(PRICE_REASONS[0]);
-  const [otherReason, setOtherReason] = useState('');
+type PriceDraft = { price: string; min: string; reason: string; otherReason: string };
+
+const pricesNow = (defaultPrice: number, minPrice: number): PriceDraft => ({ price: formatAmount(defaultPrice), min: formatAmount(minPrice), reason: PRICE_REASONS[0], otherReason: '' });
+
+function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved: () => void }) {
+  const [form, setForm, clearForm] = useDraft(draftKey(`price:${product.id}`, me.id), () => pricesNow(product.defaultPrice, product.minPrice));
+  const { price, min, reason, otherReason } = form;
+  const set = (change: Partial<PriceDraft>) => setForm((f) => ({ ...f, ...change }));
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
 
@@ -216,7 +222,7 @@ function PriceForm({ product, onSaved }: { product: Product; onSaved: () => void
     try {
       await api(`/api/products/${product.id}/price`, { method: 'POST', body: { defaultPrice, minPrice, reason: why } });
       setNotice({ kind: 'ok', text: 'السعر الجديد اتحفظ.' });
-      setOtherReason('');
+      clearForm(pricesNow(defaultPrice!, minPrice!)); // the new prices are now the form's starting point
       onSaved();
     } catch (err) {
       setNotice({ kind: 'bad', text: errorText(err) });
@@ -231,21 +237,21 @@ function PriceForm({ product, onSaved }: { product: Product; onSaved: () => void
         <div className="field">
           <label htmlFor="np">سعر البيع الجديد</label>
           <div className="with-unit">
-            <input className="input tnum" id="np" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
+            <input className="input tnum" id="np" inputMode="decimal" value={price} onChange={(e) => set({ price: e.target.value })} required />
             <span className="unit">ج.م.</span>
           </div>
         </div>
         <div className="field">
           <label htmlFor="nm">أقل سعر</label>
           <div className="with-unit">
-            <input className="input tnum" id="nm" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} required />
+            <input className="input tnum" id="nm" inputMode="decimal" value={min} onChange={(e) => set({ min: e.target.value })} required />
             <span className="unit">ج.م.</span>
           </div>
         </div>
       </div>
       <div className="field">
         <label htmlFor="why">ليه؟</label>
-        <select className="select" id="why" value={reason} onChange={(e) => setReason(e.target.value)}>
+        <select className="select" id="why" value={reason} onChange={(e) => set({ reason: e.target.value })}>
           {[...PRICE_REASONS, OTHER_REASON].map((r) => (
             <option key={r} value={r}>{r}</option>
           ))}
@@ -254,11 +260,23 @@ function PriceForm({ product, onSaved }: { product: Product; onSaved: () => void
       {reason === OTHER_REASON && (
         <div className="field">
           <label htmlFor="why-other">اكتب السبب</label>
-          <input className="input" id="why-other" value={otherReason} onChange={(e) => setOtherReason(e.target.value)} autoFocus required />
+          <input className="input" id="why-other" value={otherReason} onChange={(e) => set({ otherReason: e.target.value })} autoFocus required />
         </div>
       )}
       <NoticeBox notice={notice} />
       <button className="btn btn-primary btn-block" type="submit" disabled={busy}>احفظ السعر الجديد</button>
+      {(price !== formatAmount(product.defaultPrice) || min !== formatAmount(product.minPrice) || otherReason) && (
+        <button
+          className="btn btn-ghost btn-block"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (window.confirm('تمسح اللي كتبته وترجع للسعر الحالي؟')) clearForm();
+          }}
+        >
+          امسح
+        </button>
+      )}
       <p className="small muted">السعر الجديد بيبدأ من دلوقتي. البيعات القديمة بتفضل بسعرها، والتغيير بيتسجل في الجدول.</p>
     </form>
   );

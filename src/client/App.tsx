@@ -15,7 +15,6 @@ import { PriceHistory } from './pages/PriceHistory.tsx';
 import { Scan } from './pages/Scan.tsx';
 import { Purchase } from './pages/Purchase.tsx';
 import { PurchaseDone } from './pages/PurchaseDone.tsx';
-import { OpeningStock } from './pages/OpeningStock.tsx';
 import { Suppliers } from './pages/Suppliers.tsx';
 
 type State = { status: 'loading' } | { status: 'in'; me: Me } | { status: 'out'; notice: string | null } | { status: 'error'; message: string };
@@ -121,7 +120,7 @@ function Shell({ me }: { me: Me }) {
             className="icon-btn"
             style={{ marginInlineStart: 'auto', width: 40, height: 40, background: 'transparent', borderColor: 'rgba(255,255,255,.2)', color: '#fff' }}
             aria-label="خروج"
-            onClick={logout}
+            onClick={() => void logout(me.id)}
           >
             <Icon name="logout" size={18} />
           </button>
@@ -175,7 +174,7 @@ function Page({ path, me }: { path: string; me: Me }) {
     }
     if (product.kind === 'new') return <ProductForm me={me} />;
     if (product.kind === 'edit') return <ProductForm me={me} id={product.id} />;
-    if (product.kind === 'history') return <PriceHistory id={product.id} />;
+    if (product.kind === 'history') return <PriceHistory me={me} id={product.id} />;
     return <ProductPage me={me} id={product.id} />;
   }
   const purchaseId = purchaseRoute(path);
@@ -192,7 +191,6 @@ function Page({ path, me }: { path: string; me: Me }) {
   if (path === '/products') return <Products me={me} />;
   if (path === '/scan') return <Scan me={me} />;
   if (path === '/purchase') return <Purchase me={me} />;
-  if (path === '/opening-stock') return <OpeningStock />;
   if (path === '/suppliers') return <Suppliers />;
   return <Placeholder screen={s} />;
 }

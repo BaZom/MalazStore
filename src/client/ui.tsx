@@ -4,7 +4,7 @@ import { formatMoney } from '../shared/money.ts';
 import { pieces } from '../shared/plural.ts';
 import { thumbText, type Product } from '../shared/products.ts';
 import { purchaseNumber, stockLevel } from '../shared/stock.ts';
-import type { SupplierPrice } from '../shared/purchasing.ts';
+import { cairoToday, type SupplierPrice } from '../shared/purchasing.ts';
 import { ApiError } from './api.ts';
 import { Icon } from './Icon.tsx';
 
@@ -23,13 +23,17 @@ export function NoticeBox({ notice }: { notice: Notice }) {
 }
 
 const dayMonthFormat = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' });
+const dayMonthYearFormat = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo' });
 
-/** "1 ديسمبر" (Cairo day). */
-export const dayMonth = (iso: string | Date) => dayMonthFormat.format(new Date(iso));
+/** "1 ديسمبر" (Cairo day), with the year when it isn't this year. Takes a time or a day (YYYY-MM-DD). */
+export function dayMonth(when: string | Date): string {
+  const d = typeof when === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(when) ? new Date(`${when}T12:00:00+02:00`) : new Date(when);
+  return (cairoToday(d).slice(0, 4) === cairoToday().slice(0, 4) ? dayMonthFormat : dayMonthYearFormat).format(d);
+}
 
-/** Where a cost came from: "1 ديسمبر، من الدفتر" / "3 ديسمبر، P-0001". */
+/** Where a cost came from: "3 ديسمبر، P-0003" (or "1 ديسمبر، رصيد افتتاحي" for old opening-stock rows). */
 export const priceWhen = (p: Pick<SupplierPrice, 'at' | 'source' | 'purchaseNumber'>) =>
-  `${dayMonth(p.at)}، ${p.source === 'opening' ? 'من الدفتر' : purchaseNumber(p.purchaseNumber ?? 0)}`;
+  `${dayMonth(p.at)}، ${p.source === 'opening' ? 'رصيد افتتاحي' : purchaseNumber(p.purchaseNumber ?? 0)}`;
 
 /** Second name · category · first barcode, as under a product name in the mockups. */
 export function productMeta(p: Product): ReactNode {

@@ -107,6 +107,7 @@ export function Products({ me }: { me: Me }) {
                       {showCost && <th className="n">التكلفة</th>}
                       {showCost && <th>آخر مورّد</th>}
                       <th className="n">في المحل</th>
+                      {me.role === 'owner' && <th><span className="sr-only">تاريخ الأسعار</span></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -154,6 +155,13 @@ export function Products({ me }: { me: Me }) {
                             </td>
                           )}
                           <td className="n" data-label="في المحل"><StockBadge onHand={p.onHand} /></td>
+                          {me.role === 'owner' && (
+                            <td data-label="الأسعار">
+                              <a className="icon-btn" href={`/products/${p.id}/history`} aria-label={`تاريخ أسعار ${p.name}`} title="تاريخ الأسعار" style={{ width: 40, height: 40 }}>
+                                <Icon name="trend" size={18} />
+                              </a>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}

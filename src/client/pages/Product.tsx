@@ -37,6 +37,12 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
         </div>
         <div className="actions">
           <StockBadge onHand={product.onHand} long style={{ fontSize: 14, padding: '6px 14px' }} />
+          {me.role === 'owner' && (
+            <a className="btn btn-ghost btn-sm" href={`/products/${product.id}/history`}>
+              <Icon name="trend" size={18} />
+              تاريخ الأسعار
+            </a>
+          )}
           {can(me, 'addProducts') && (
             <a className="btn btn-ghost btn-sm" href={`/products/${product.id}/edit`}>
               <Icon name="edit" size={18} />
@@ -128,6 +134,7 @@ function HistoryCard({ product, history }: { product: Product; history: PriceCha
 }
 
 const MOVEMENT: Record<ProductMovement['kind'], { label: string; icon: IconName; dot: string }> = {
+  // Rows from the opening-stock screen that was removed (owner review 2026-12-23).
   opening: { label: 'رصيد افتتاحي', icon: 'clipboard', dot: 'count' },
   opening_fix: { label: 'تصحيح الرصيد الافتتاحي', icon: 'edit', dot: 'count' },
   purchase: { label: 'شراء', icon: 'box', dot: 'buy' },
@@ -145,7 +152,7 @@ function Movements({ me, product, movements }: { me: Me; product: Product; movem
     <section className="card">
       <div className="card-head"><h2>آخر العمليات</h2></div>
       {movements.length === 0 ? (
-        <div className="empty small">لسه مفيش حركة على المنتج ده. الكمية بتدخل من الرصيد الافتتاحي أو الشراء.</div>
+        <div className="empty small">لسه مفيش حركة على المنتج ده. الكمية بتدخل من الشراء (واللي كان في المحل قبل السيستم: شراء بتاريخه القديم).</div>
       ) : (
         <div className="timeline">
           {movements.map((m) => {
@@ -166,11 +173,10 @@ function Movements({ me, product, movements }: { me: Me; product: Product; movem
                     )}
                   </div>
                   <div className="small muted">
-                    {dayMonth(m.at)} · {m.kind === 'opening' ? 'من الدفتر' : m.byName}
-                    {m.kind === 'opening' && m.qty === 0 && ' · كان خلصان ساعتها'}
+                    {dayMonth(m.at)} · {m.byName}
                   </div>
                 </div>
-                <div className="bold">{m.kind === 'opening' ? count(m.qty) : signed(m.qty)}</div>
+                <div className="bold">{signed(m.qty)}</div>
               </div>
             );
           })}
