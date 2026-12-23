@@ -33,7 +33,7 @@ Family shop app (ملاذ ستور), Arabic-first web app for phone + PC browser
 
 ## Product rules (never break)
 - Stock is never edited directly; every change is a new movement. Prices are never overwritten; changes add a `price_history` row.
-- Sales are never blocked: below-minimum price or selling past stock → warn + flag for the owner.
+- Sales are never blocked: a price below the selling price or selling past stock → warn + flag for the owner. There is no minimum price; the selling price set/edited is the reference.
 - Employees never see costs or profit.
 - Cash only (v1). Money stored as integer piasters.
 - UI text in warm Egyptian Arabic with correct plurals (قطعة واحدة، قطعتين، 3 قطع، 11 قطعة).

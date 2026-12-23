@@ -14,6 +14,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - 2026-12-23 — Block 03 purchasing built (branch `feature/block-03-purchasing`), **waiting for owner review**: migration 0003 (`purchases`, `purchase_lines`, `stock_movements`, enums `movement_type` / `paid_from`), opening stock from the notebook (owner, with correction), multi-line purchase (supplier required, real cost, weighted average, cost history only when the cost changed, a double tap saves once), done page, owner cancel, suppliers page (add / edit / deactivate, compare prices), inline new supplier / new product, and block 02's stock parts (stock chips and column, last supplier, product stock + last operations + "اشتري منه" + "اشتريناه منين؟", scan "اشتري منه", history cost line + supplier comparison), owner home stock card + last operations. 41 tests pass.
 - 2026-12-23 — Block 03 reworked after the owner's review (same branch), **waiting for owner review**: opening stock screen removed; past-dated purchases instead (migration 0004: `purchases.purchased_on`, nullable `supplier_id`; "اشترينا إمتى؟", "مش فاكر" and paid from outside for past dates only, month totals by purchase date); "منتج جديد" beside the purchase search + "مش لاقيينه. منتج جديد؟ ضيفه"; purchase, new-product and price-change forms kept on the device (`src/client/draft.ts`) until saved or "امسح", cleared on logout; "تاريخ الأسعار" button on the product page and a link on each products-list row (owner). 43 tests pass.
 - 2026-12-23 — Block 04a online sales + daily close built (branch `feature/block-04-sales`), **waiting for owner review**: migration 0005 (`sales`, `sale_lines` with `min_price` + `on_hand_before`, `daily_closes`); sell screen (cart kept on the device, price per line with the normal / minimum price, warnings below the minimum and past stock but never blocked, cash received with quick amounts, change, "ناقص" blocks the button), sale done page, a sale sent twice saves once, stock movement per line with the server's cost snapshot; daily close (opening float — asked on the very first close —, cash sales, drawer-paid purchases, expected, optional banknote count, reason on a difference, float left, hand over; never edited, one per day, not before the latest close); owner home: today's sales, expected in the drawer, sales in the last operations; employee home: my sales today; "بيع" on the product page; S-numbers in the product's movements. 55 tests pass.
+- 2026-12-23 — Owner adjustments built (same branch `feature/block-04-sales`, items 1–16 and 18 below), **waiting for owner review**: migration 0006 (`shop_barcode_seq`, one barcode per product, `purchases.paid_now` + `due_on`, `supplier_payments`, `purchase_lines.sell_price_before`, `products.min_price` dropped, `sale_lines.min_price` / `below_min_price` → `list_price` / `below_list_price` back-filled from the price history). Shop barcodes (EAN-13 `20…`, made by the server with the product; no typed barcodes; unknown code → "مش متسجل" + "منتج جديد" or "قول لصاحب المحل يضيفه"); sticker print page (`/products/stickers`, our own SVG bars, copies per product, print shows only the labels) from the product page and the products list; supplier credit (owner: "دفعنا كام" + due day on the purchase, balance / overdue on the suppliers list, paid / rest / due per purchase, payments list and "دفعنا له"; the daily close counts drawer money paid at the purchase, cancelled included, and drawer payments on their day); a new selling price on a purchase line whose cost changed (price history row; a cancel restores it with a new row); no minimum price anywhere (sales flagged below the selling price in force at the sale time); "منتج جديد" on the sell screen goes into the cart. 69 tests pass.
 
 ## Next
 - Block 00 reviewed and pushed by the owner (2026-12-22); PR to merge.
@@ -38,6 +39,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
   Doc conflicts found: the original design says "out-of-stock items are disabled" / "concurrent oversell prevented" — BUILD_PLAN (sales never blocked) wins; BUILD_PLAN §1 says hosting at block 04, §3/§5 say at go-live; Zod is listed but not used (requests are checked by hand in `src/server/body.ts`).
   Planned by a read-only sub-agent; the owner agreed to every recommendation (see "Block 04 decisions"), including the split. **04a** is built first by a sub-agent; the main session reviews.
   **04a built**, waiting for the owner's review: edge cases decided conservatively, see "Block 04a: decisions I made — please confirm". **04b** (offline + sync) is next on the same branch after the review.
+  **Owner adjustments** (items 1–16, 18) built on the same branch after 04a, waiting for the owner's review: see "Owner adjustments: decisions I made — please confirm". Item 17 (a day nobody closed) is still open; the close's day selection is unchanged. Not updated in `BUILD_PLAN.md` (only the minimum-price lines were changed, as asked): the barcode lines (§2 `product_barcodes` comment, the "Add barcode" row, "Search", the story's factory barcodes, "several barcodes" in the decisions), the `purchases.paid_now` / `due_on`, `supplier_payments` and `cash_out` lines — say if they should be brought in line.
 
 ## Block 01 decisions (owner, 2026-12-22)
 1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
@@ -209,6 +211,31 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 **E.**
 17. (A day nobody closed) — not answered yet.
 18. Unknown barcode while selling: the owner and users with "يضيف منتجات" can add the product from the sell screen; it goes into the cart (saved with past-stock flag and cost 0).
+
+## Owner adjustments: decisions I made — please confirm
+Barcodes
+1. One shop code per product, kept in `product_barcodes` (now one row per product); the number comes from a Postgres sequence, so a number can be skipped (e.g. a failed save) but never reused. Existing products got codes in the order they were created (`2000000000015`, `…022`, …); the old factory codes were removed, so scanning a factory code now says "مش متسجل".
+2. Sticker: 50 × 30 mm label with the name, bars and digits; labels flow across an A4 / any page (no label-sheet layout yet). Copies 0 = skip that product; at most 500 per product. From the products list it prints the products shown (after a search), copies = stock (at least 1).
+3. A code typed by hand (e.g. 12 digits without the check digit) is only found when it matches a shop code exactly.
+
+Supplier credit
+4. Paying a supplier more than we owe is allowed (with a warning); it becomes a credit ("لينا عنده").
+5. A payment dated in the past is always "من برا الدرج" (like past-dated purchases); payments can't be dated in the future.
+6. Payments are allowed to a deactivated supplier (to settle an old balance).
+7. The due day must be on or after the purchase day, and only when something is left to pay.
+8. "فات ميعاده" on a supplier: the balance is above 0 and some not-cancelled purchase still has a rest whose due day has passed (payments are not matched to purchases).
+9. A cancelled purchase's paid money always stays as a credit, even when it was paid in full (before, a cancelled purchase simply disappeared). The cancel confirmation says so and suggests, when re-entering the purchase correctly, to put in "دفعنا كام" only what was paid beyond the credit (or 0).
+10. In the daily close, a cancelled drawer purchase now still counts as cash out (the money left the drawer). This changed block 04a's test: the cancelled 550 drawer purchase now counts, so cash out is 790 (was 240) and the close numbers changed with it.
+11. Paid / due / balance / payments are cost data: employees never get them (they can still buy, always fully paid).
+
+Selling price
+12. The new selling price field shows on a purchase line when the cost differs from the last cost (a first cost counts as different); the server accepts it from the owner whenever it differs from the current price.
+13. A cancel puts back the old selling price only if nobody changed the price since that purchase (else it leaves the newer price alone).
+14. Old sales (before 0006) got `list_price` from the price history at their time, and are flagged if they were sold below it (so the 1 dev sale at 1,200 is not flagged; S-0001 in the story, 1,100 < 1,200, is now flagged).
+15. Price 0 (a gift) is still allowed and flagged.
+
+Sell screen
+16. A new product made from the sell screen keeps its own draft (separate from the purchase screen's), and the scanned unknown code is never used as its name or barcode.
 
 ## Block 04 decisions (owner, 2026-12-23) — all as recommended (in brackets)
 1. Opening float on the very first close. [The first close asks for it; after that it is the previous close's "float left".]

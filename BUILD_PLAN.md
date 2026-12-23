@@ -113,7 +113,6 @@ create table products (
   alt_name         text,                         -- optional second name (Arabic or English); search checks it too
   category         text,
   default_price    integer not null check (default_price >= 0),
-  min_price        integer not null check (min_price >= 0),
   on_hand          integer not null default 0,   -- cache of stock_movements; may go below 0
   avg_cost         integer not null default 0,   -- weighted average
   last_cost        integer,                      -- last purchase/opening unit cost
@@ -135,7 +134,7 @@ create table price_history (                     -- append-only, one row per cha
   product_id  uuid not null references products,
   kind        price_kind not null,               -- cost | sell
   price       integer not null check (price >= 0),
-  min_price   integer,                           -- sell rows only
+  min_price   integer,                           -- old sell rows only; no longer written (no minimum price since 2026-12-23)
   supplier_id uuid references suppliers,         -- cost rows only
   source      price_source not null,             -- opening | purchase | manual
   source_id   uuid,                              -- purchase_line id for purchase rows
@@ -184,7 +183,8 @@ create table sale_lines (
   qty                 integer not null check (qty > 0),
   unit_price          integer not null check (unit_price >= 0),  -- the agreed price
   unit_cost           integer not null,          -- avg_cost snapshot, set by the server
-  below_min_price     boolean not null default false,  -- flag, never a block
+  list_price          integer not null,          -- the selling price in force at the sale time, set by the server
+  below_list_price    boolean not null default false,  -- unit_price < list_price: flag, never a block
   stock_went_negative boolean not null default false   -- flag, never a block
 );
 
@@ -289,9 +289,9 @@ Not in v1: an `audit_log` table — every row already has `created_by`/`created_
 
 Costing: **weighted average** (formula above; sales copy `avg_cost` into `sale_lines.unit_cost`).
 
-**Suppliers & price history:** every purchase has one supplier. What is already on the shelf when the app starts is entered as past-dated purchases (owner, 2026-12-23: no separate opening stock screen); reports count a purchase in the month of its `purchased_on`. A `price_history` row is added when a purchase line's unit cost differs from that product's last cost (with the supplier), and when the owner edits the selling/min price (with a reason). Product page shows the history (table + small chart), last price per supplier, and actual sold prices. Old sales and purchases keep their own prices.
+**Suppliers & price history:** every purchase has one supplier. What is already on the shelf when the app starts is entered as past-dated purchases (owner, 2026-12-23: no separate opening stock screen); reports count a purchase in the month of its `purchased_on`. A `price_history` row is added when a purchase line's unit cost differs from that product's last cost (with the supplier), and when the owner edits the selling price (with a reason). Product page shows the history (table + small chart), last price per supplier, and actual sold prices. Old sales and purchases keep their own prices.
 
-**Sales are never blocked.** A price below the floor, or selling more than recorded stock, is allowed: the app warns, saves the sale, and flags it for the owner (`sale_lines.below_min_price`, `sale_lines.stock_went_negative`). Negative stock is fixed by the next stock count.
+**Sales are never blocked.** A price below the selling price in force (no minimum price; owner, 2026-12-23), or selling more than recorded stock, is allowed: the app warns, saves the sale, and flags it for the owner (`sale_lines.below_list_price`, `sale_lines.stock_went_negative`). Negative stock is fixed by the next stock count.
 
 **Offline and sync:**
 - Each device keeps a copy of the catalog, prices and stock in IndexedDB.
@@ -313,7 +313,7 @@ Each block ends with its acceptance gate from the design passing as automated te
 | 1 | **Foundation & access** | Login, owner/employee homes, employee permissions, deactivate | — |
 | 2 | **Product catalog** | Search, barcode scan (camera) + manual entry, product detail, create/match | **Price history** page (cost + selling price changes, supplier comparison) |
 | 3 | **Purchasing** | Multi-line purchase, actual cost, stock + avg cost update | **Past-dated purchases** for stock already on the shelf (replaces an opening stock screen); **suppliers** list; supplier required ("مش فاكر" allowed on past-dated ones) |
-| 4 | **Sales** | Cart, negotiated price (warn + flag below floor, never block), stock deduction | **Cash only**; **daily close** (expected cash in drawer); **offline selling + sync** |
+| 4 | **Sales** | Cart, negotiated price (warn + flag below the selling price, never block), stock deduction | **Cash only**; **daily close** (expected cash in drawer); **offline selling + sync** |
 | — | **🎯 Go live** | Server (VPS), domain, HTTPS, nightly backups; family starts using it | Paper as backup for the first weeks |
 | 5 | **Inventory control** | History, returns linked to sale, stock count, adjustments | — |
 | 6 | **Reporting** | Monthly report, closing inventory, employee activity, Excel export | **Daily summary** for owner |
@@ -326,14 +326,14 @@ Later (not in v1): see "Ideas for later" in `PROGRESS.md`.
 
 The mockups and the tests use the same story. Expected numbers are the acceptance gates.
 
-Products: **Oral-B iO9** (barcode 4210201437963, price 1,200 → 1,250 on 10 Dec, min 1,050) · **Ugreen Tracker** (6957303861231, price 200, min 170) · **Braun Thermoscan 7** (4022167700124, price 850, min 750).
+Products: **Oral-B iO9** (barcode 4210201437963, price 1,200 → 1,250 on 10 Dec) · **Ugreen Tracker** (6957303861231, price 200) · **Braun Thermoscan 7** (4022167700124, price 850).
 Suppliers: **النيل للإلكترونيات** (العتبة) · **مخزن الهدى** (الموسكي). Users: owner, أحمد محمد (employee), محمد عمر (employee).
 
 | Date | Event | Expected result |
 |---|---|---|
 | 1 Dec | Past-dated purchases (30 Nov) for what's on the shelf: Ugreen 35 × 120 (النيل), Braun 2 × 550 (مخزن الهدى); iO9 has 0 pieces, so no entry | 37 pieces, 5,300 at cost; not December spending |
 | 3 Dec | Purchase P-0003 from النيل (P-0001/2 are the past-dated ones): iO9 5 × 950, Ugreen 10 × 120 | 5,950; stock iO9 5, Ugreen 45; iO9 avg cost 950; price_history iO9 first cost 950; none for Ugreen (same 120) |
-| 5 Dec | Sale S-0001 by أحمد: iO9 2 × 1,100, cash 2,200 | stock iO9 3; cost snapshot 1,900; no flags |
+| 5 Dec | Sale S-0001 by أحمد: iO9 2 × 1,100, cash 2,200 | stock iO9 3; cost snapshot 1,900; flagged: below the selling price 1,200 (no minimum price since 2026-12-23) |
 | 5 Dec | Daily close: float 500 + 2,200 = 2,700 expected, 2,700 counted | difference 0; hand over 2,200, leave 500 |
 | 8 Dec | Return R-0001 from S-0001: 1 iO9, resellable, refund 1,100 cash | stock iO9 4; cost reversed 950 |
 | 10 Dec | Owner raises iO9 price 1,200 → 1,250 (reason: purchase cost rose) | price_history row; old sale keeps 1,100 |
