@@ -328,7 +328,7 @@ Receipts: decisions I made — please confirm
 7. Who may open a receipt: same as the sale's page (permission to sell).
 8. The offline banner is now hidden when printing (any page).
 
-## Block 05 questions (asked 2026-12-26, waiting for the owner; recommendation in brackets)
+## Block 05 decisions (asked 2026-12-26; owner said "resume with other pages" without changes, so built as recommended in brackets — owner confirms at review)
 Returns: 1 find the sale [scan the receipt; without one, search the product and pick from its recent sales; S-number works] · 2 part of a sale [yes, pieces per product] · 3 resellable piece into avg cost [yes, same formula] · 4 refund amount [exactly what was paid] · 5 damaged [refund, no stock, cost as a separate "بضاعة تالفة" loss] · 6 refund bigger than the drawer [ask "الفلوس طلعت منين؟" drawer/outside, warn] · 7 today already closed [outside only] · 8 other day than the sale [counts on the return's day] · 9 time limit [none, warning after 14 days — may follow the receipt footer rule] · 10 exchange [return + new sale] · 11 employee returns another's sale [yes, no costs] · 12 sale still on a device [send it first].
 Stock count: 13 selling during a count [difference fixed when counted] · 14 late offline sale after a count [warn on review + alert] · 15 who confirms [owner only] · 16 full or partial [any products; others unchanged] · 17 counter sees system number [yes] · 18 two counters [one shared draft on the server, last entry wins].
 Log and alerts: 19 log lists [sales, purchases (cancelled marked), returns, confirmed counts] · 20 alert kinds [below price, negative stock, never bought, late after close, close difference, count difference, damaged return; owner only] · 21 seen [per alert + "شفت الكل", archive tab].
