@@ -309,6 +309,7 @@ Found while planning: a logout made offline leaves the httpOnly session cookie w
 ## Order and stickers (owner, 2026-12-26)
 - Blocks 05 (history, returns, stock count, alerts) and 06 (reports) come **before go-live**; BUILD_PLAN §3 updated.
 - Stickers show the selling price at printing time under the barcode (built on `feature/block-04b-offline`).
+- After a selling-price change, the app offers "اطبع ملصقات بالسعر الجديد" with one sticker per piece in stock: on the price form after saving, and on a purchase that set a new selling price (owner: agreed).
 
 ## Flags (owner, 2026-12-24)
 - Every sale below the selling price in force is flagged, however small the difference; a sale is never refused. The seller sees the warning while selling and on the done page (built); the owner sees the flagged sales in the alerts (block 05) and in the reports (block 06).

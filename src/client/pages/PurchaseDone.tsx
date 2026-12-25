@@ -114,6 +114,7 @@ export function PurchaseDone({ me, id }: { me: Me; id: string }) {
             <span>
               <b>سعر بيع {l.productName} اتغير: {formatAmount(l.sellPriceBefore!)} ← {formatAmount(l.defaultPrice)}</b>. اتسجل في تاريخ الأسعار مع الشراء ده.
               {owner && <> <a href={`/products/${l.productId}/history`}>شوف التاريخ</a></>}
+              {' '}<a href={stickersPath([l.productId], 'stock')}>اطبع ملصقات بالسعر الجديد</a> للمخزون كله، عشان القديمة عليها السعر القديم.
             </span>
           </div>
         ))}

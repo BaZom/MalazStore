@@ -12,6 +12,7 @@ import type { SupplierPrice } from '../../shared/purchasing.ts';
 import { api } from '../api.ts';
 import { draftKey, useDraft } from '../draft.ts';
 import { Icon } from '../Icon.tsx';
+import { stickersPath } from './Stickers.tsx';
 import { dayMonth, errorText, NoticeBox, priceWhen, StockBadge, supplierInitials, type Notice } from '../ui.tsx';
 
 type Detail = { product: Product; history: PriceChange[]; supplierPrices?: SupplierPrice[] };
@@ -206,6 +207,7 @@ function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved
   const set = (change: Partial<PriceDraft>) => setForm((f) => ({ ...f, ...change }));
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false); // offer new stickers: the ones on the shelf show the old price
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -217,10 +219,12 @@ function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved
 
     setBusy(true);
     setNotice(null);
+    setSaved(false);
     try {
       await api(`/api/products/${product.id}/price`, { method: 'POST', body: { defaultPrice, reason: why } });
       setNotice({ kind: 'ok', text: 'السعر الجديد اتحفظ.' });
       clearForm(priceNow(defaultPrice!)); // the new price is now the form's starting point
+      setSaved(true);
       onSaved();
     } catch (err) {
       setNotice({ kind: 'bad', text: errorText(err) });
@@ -253,6 +257,12 @@ function PriceForm({ me, product, onSaved }: { me: Me; product: Product; onSaved
         </div>
       )}
       <NoticeBox notice={notice} />
+      {saved && (
+        <a className="btn btn-outline btn-block" href={stickersPath([product.id], 'stock')}>
+          <Icon name="barcode" />
+          اطبع ملصقات بالسعر الجديد
+        </a>
+      )}
       <button className="btn btn-primary btn-block" type="submit" disabled={busy}>احفظ السعر الجديد</button>
       {(price !== formatAmount(product.defaultPrice) || otherReason) && (
         <button
