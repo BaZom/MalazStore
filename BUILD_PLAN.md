@@ -325,11 +325,12 @@ Costing: **weighted average** (formula above; sales copy `avg_cost` into `sale_l
 
 **Offline and sync:**
 - Each device keeps a copy of the catalog, prices and stock (never costs) in localStorage.
-- Every operation gets a UUID on the device and goes into a local queue; the server accepts each UUID once, so retries never double-count.
-- When online, the queue is sent in order. The server is the source of truth: it applies the movement, sets the cost snapshot, and sends back the updated stock.
+- Every operation gets a UUID on the device and goes into a local queue; the server accepts each UUID once, so retries never double-count. As built (block 04b): only sales are queued, one localStorage key per sale (`malaz-outbox:<id>`), kept through logout; offline stock shown = the copy minus this device's unsent sales.
+- When online, the queue is sent in order (oldest sale time first, one at a time, one sender across tabs). The server is the source of truth: it applies the movement, sets the cost snapshot, and sends back the updated stock. Each user's unsent sales are sent when that user is logged in; the owner sends a deactivated employee's (and, by hand, a refused one) under the seller's name (`soldBy`, owner only). A sale the server refuses stays on the device in red until retried or deleted by the owner.
+- The service worker (vite-plugin-pwa) only keeps the app's own files (pages, code, fonts, scanner wasm, icons) and never touches `/api`; a new version waits for "حدّث". Fonts are self-hosted.
 - Because sales are never blocked, two devices selling the last unit offline is not a conflict, just a flagged negative stock.
 - v1 offline scope: **sell, search, scan, view stock**. Purchases, new products, returns and stock counts need a connection in v1 (they change costs or identities, which are harder to merge). Can be widened later.
-- Login works offline on a device that has signed in before; the offline session lasts **12 hours** (owner: "some hours, mostly online") — configurable.
+- Login works offline on a device that has signed in before; the offline session lasts **12 hours** (owner: "some hours, mostly online") — configurable. As built: offline the app only continues a session the server checked within 12 hours (typing a password needs the net); past 12 hours offline it locks until the net is back (cart and unsent sales stay). A logout made offline is finished (`/api/logout`) at the next online start.
 
 ---
 
