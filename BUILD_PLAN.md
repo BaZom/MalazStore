@@ -345,9 +345,9 @@ Each block ends with its acceptance gate from the design passing as automated te
 | 2 | **Product catalog** | Search, barcode scan (camera) + manual entry, product detail, create/match | **Price history** page (cost + selling price changes, supplier comparison) |
 | 3 | **Purchasing** | Multi-line purchase, actual cost, stock + avg cost update | **Past-dated purchases** for stock already on the shelf (replaces an opening stock screen); **suppliers** list; supplier required ("مش فاكر" allowed on past-dated ones) |
 | 4 | **Sales** | Cart, negotiated price (warn + flag below the selling price, never block), stock deduction | **Cash only**; **daily close** (expected cash in drawer); **offline selling + sync** |
-| — | **🎯 Go live** | Server (VPS), domain, HTTPS, nightly backups; family starts using it | Paper as backup for the first weeks |
 | 5 | **Inventory control** | History, returns linked to sale, stock count, adjustments | Owner **alerts** (sales below the selling price, past stock, count and close differences) |
 | 6 | **Reporting** | Monthly report, closing inventory, employee activity, Excel export | **Daily summary** for owner; **sales below the selling price** (who, how much below) |
+| — | **🎯 Go live** | Server (VPS), domain, HTTPS, nightly backups; family starts using it (after blocks 5 and 6: owner, 2026-12-26) | Paper as backup for the first weeks |
 
 Later (not in v1): see "Ideas for later" in `PROGRESS.md`.
 

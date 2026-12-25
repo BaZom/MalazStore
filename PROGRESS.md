@@ -306,6 +306,10 @@ Branch `feature/block-04b-offline` (from `feature/block-04-sales` after the owne
 I'll assume: the device copy never holds costs; no S-number until sent; a product made on another device can't be sold offline until the net is back; offline stock = device copy minus this device's unsent sales; fonts self-hosted as files; a simple logo icon; `navigator.storage.persist()` asked after the first queued sale; a device clock behind is accepted; two tabs are harmless (one sync runner, server saves once).
 Found while planning: a logout made offline leaves the httpOnly session cookie working (`src/client/api.ts` `logout` ignores the failed call) — fixed in 04b with a "logout pending" flag sent at the next online start. Fonts load from Google (`src/client/index.html`) — self-hosted in 04b.
 
+## Order and stickers (owner, 2026-12-26)
+- Blocks 05 (history, returns, stock count, alerts) and 06 (reports) come **before go-live**; BUILD_PLAN §3 updated.
+- Stickers show the selling price at printing time under the barcode (built on `feature/block-04b-offline`).
+
 ## Flags (owner, 2026-12-24)
 - Every sale below the selling price in force is flagged, however small the difference; a sale is never refused. The seller sees the warning while selling and on the done page (built); the owner sees the flagged sales in the alerts (block 05) and in the reports (block 06).
 

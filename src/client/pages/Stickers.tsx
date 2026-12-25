@@ -1,10 +1,12 @@
 // Owner adjustments 2026-12-23 (item 4): barcode stickers, printed from the browser on any printer. Each
-// sticker: the product's name, its shop EAN-13 drawn as bars (our own small SVG, no library) and the digits.
+// sticker: the product's name, its shop EAN-13 drawn as bars (our own small SVG, no library) and the digits, and
+// the selling price at printing time (owner, 2026-12-26).
 // From the product page: one product, 1 copy. From the products list: the products shown, one copy per piece
 // in the shop (at least 1). From a saved purchase: its products, one copy per piece bought. Copies of the same
 // product fill the sheet side by side. Only the stickers are printed (@media print in malaz.css). Anyone who sees products.
 import { useEffect, useState } from 'react';
 import { ean13Modules, isEan13 } from '../../shared/barcode.ts';
+import { formatMoney } from '../../shared/money.ts';
 import { stickerCount } from '../../shared/plural.ts';
 import { thumbText, type Product } from '../../shared/products.ts';
 import { api } from '../api.ts';
@@ -127,6 +129,7 @@ export function Stickers() {
             <div className="sticker" key={`${p.id}-${i}`}>
               <div className="sticker-name">{p.name}</div>
               <Ean13 code={p.barcode!} />
+              <div className="sticker-price">{formatMoney(p.defaultPrice)}</div>
             </div>
           )),
         )}
