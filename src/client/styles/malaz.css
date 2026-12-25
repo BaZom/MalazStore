@@ -1,5 +1,12 @@
 /* Malaz Store — Direction 1 "Friendly neighbour".
    Ported from mockups/assets/malaz.css (review bar and index page removed). Keep the two in step. */
+
+/* Fonts: our own files (block 04b, so they work offline; the mockups load them from Google). Variable fonts,
+   Arabic + Latin subsets as Google Fonts serves them. Licence: src/client/fonts/OFL-*.txt. */
+@font-face{font-family:'Marhey';font-style:normal;font-weight:300 700;font-display:swap;src:url(../fonts/marhey-arabic.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Marhey';font-style:normal;font-weight:300 700;font-display:swap;src:url(../fonts/marhey-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Readex Pro';font-style:normal;font-weight:160 700;font-display:swap;src:url(../fonts/readex-pro-arabic.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Readex Pro';font-style:normal;font-weight:160 700;font-display:swap;src:url(../fonts/readex-pro-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{
   --tomato:#C8431F; --tomato-d:#A8351A; --tomato-s:#FBE3DA;
   --aub:#2B1A2F; --aub-2:#45304B; --muted:#6B5A6E; --line:#EBDDD4;
