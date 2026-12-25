@@ -265,6 +265,18 @@ Sell screen
 25. Hosting and backups. [At go-live, not in block 04.]
 26. Split block 04 into 04a (online sales + daily close) and 04b (offline + sync). [Yes.]
 
+## Block 04b decisions (owner, 2026-12-26) — all as recommended
+Branch `feature/block-04b-offline` (from `feature/block-04-sales` after the owner pushed it). Plan by a read-only sub-agent; the already-decided offline rules are block 04 decisions 8–12 and 22–24.
+1. Unsent sales are kept in localStorage, one key per sale (like the drafts). No Dexie; BUILD_PLAN §1 updated.
+2. A queued sale the server refuses for good stays on the device in red with the server's message and "جرّب تاني"; the owner can send it under the seller's name (like decision 24); never deleted automatically, only by the owner after a confirm.
+3. A device offline sells at an old price after the owner changed it: flagged like any sale below the price (the server compares with the price at the sale time); no special mark.
+4. Daily close on a device with unsent sales: try to send them first; if some are left, warn with the count and total, and let the close go ahead.
+5. No per-device view of unsent sales for the owner in v1; each device shows its own, plus the 24-hour warning.
+6. iPhones use the home-screen icon, not a Safari tab (own storage, no 7-day clean-up).
+7. The 12 offline hours run out while selling: a sale being confirmed finishes, then the app locks ("وصّل النت عشان تكمّل"); the cart and unsent sales stay.
+I'll assume: the device copy never holds costs; no S-number until sent; a product made on another device can't be sold offline until the net is back; offline stock = device copy minus this device's unsent sales; fonts self-hosted as files; a simple logo icon; `navigator.storage.persist()` asked after the first queued sale; a device clock behind is accepted; two tabs are harmless (one sync runner, server saves once).
+Found while planning: a logout made offline leaves the httpOnly session cookie working (`src/client/api.ts` `logout` ignores the failed call) — fixed in 04b with a "logout pending" flag sent at the next online start. Fonts load from Google (`src/client/index.html`) — self-hosted in 04b.
+
 ## Flags (owner, 2026-12-24)
 - Every sale below the selling price in force is flagged, however small the difference; a sale is never refused. The seller sees the warning while selling and on the done page (built); the owner sees the flagged sales in the alerts (block 05) and in the reports (block 06).
 

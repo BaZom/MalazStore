@@ -12,7 +12,7 @@ Follows `docs/design/Malaz_Store_Workflow_Designs.html` (original design, 6 bloc
 | Language | **TypeScript** everywhere | One language for app, server and shared rules |
 | App (phone + PC) | **React + Vite** | Simple, fast, easier offline than a server-rendered framework |
 | Styling | **Plain CSS** ported from `mockups/assets/malaz.css` | The approved design is already written |
-| Offline | **vite-plugin-pwa** (service worker) + **Dexie** (IndexedDB: local data + sync queue) | Works offline in the browser; "Add to Home Screen" optional |
+| Offline | **vite-plugin-pwa** (service worker) + **localStorage** (device copy + queue of unsent sales; owner 2026-12-26: no Dexie) | Works offline in the browser; "Add to Home Screen" optional |
 | Server | **Hono** on Node, serves the API and the built app | One small process to run and deploy |
 | Database | **PostgreSQL** (Docker locally) + **Drizzle** + SQL migrations | Transactions for stock and money; readable queries |
 | Auth | Own sessions: argon2 password hash, httpOnly cookie, sessions table | Username + password only; no auth library |
@@ -324,7 +324,7 @@ Costing: **weighted average** (formula above; sales copy `avg_cost` into `sale_l
 **Supplier credit (آجل, owner 2026-12-23):** the owner enters what was paid when buying and, if something is left, an optional day to pay it by; employees' purchases are always fully paid. The suppliers list shows each balance and what is overdue; "دفعنا له" records a payment from the drawer or from outside.
 
 **Offline and sync:**
-- Each device keeps a copy of the catalog, prices and stock in IndexedDB.
+- Each device keeps a copy of the catalog, prices and stock (never costs) in localStorage.
 - Every operation gets a UUID on the device and goes into a local queue; the server accepts each UUID once, so retries never double-count.
 - When online, the queue is sent in order. The server is the source of truth: it applies the movement, sets the cost snapshot, and sends back the updated stock.
 - Because sales are never blocked, two devices selling the last unit offline is not a conflict, just a flagged negative stock.
