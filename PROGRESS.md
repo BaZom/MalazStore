@@ -316,6 +316,18 @@ Branch `feature/block-05-inventory`. No mockup; receipts move from "Ideas for la
 6. An offline sale (no S-number yet) prints without number and barcode, marked "الرقم هيظهر لما تتبعت"; it can be printed again once sent.
 7. Only the price the customer paid is shown (no list price, no discount line).
 
+Built: `/sales/:id/receipt` (`src/client/pages/Receipt.tsx`, works offline for a sale still on the device), our own Code 128 B in `src/shared/barcode.ts` (test `tests/barcode.test.ts`), shop details in `src/shared/shop.ts` (address/phone empty, footer = placeholder until the owner confirms), "اطبع الإيصال" on the sale page. Live check: the printed S-0002/S-0001 barcodes scan back (Chrome's own reader and our zxing scanner); 80 mm and A4 PDFs one page; stickers still 3 per row on A4.
+
+Receipts: decisions I made — please confirm
+1. No `@page size`: the printer's paper is used (the roll's driver gives 80 mm; on A4 it prints at the top, centred). Only the margin (3 mm) is set, and only while the receipt page is open, so stickers keep theirs.
+2. Opened from the "just sold" page → original; from the sale's page later → "نسخة", even if it was never printed before. Going back from an original returns to the "just sold" page.
+3. A sale the server refused has no print button; its receipt page says it can't be printed.
+4. The receipt shows the number of pieces ("6 قطع") above the total; barcode modules are 0.5 mm (S-0001 ≈ 60 mm wide, 12 mm tall).
+5. Logo printed as an outlined "ملاذ" bubble (no filled backgrounds on thermal paper).
+6. Closing line: "شكراً لزيارتك، نوّرتنا! مستنيينك تاني". Cash label: "استلمنا كاش", change: "الباقي".
+7. Who may open a receipt: same as the sale's page (permission to sell).
+8. The offline banner is now hidden when printing (any page).
+
 ## Block 05 questions (asked 2026-12-26, waiting for the owner; recommendation in brackets)
 Returns: 1 find the sale [scan the receipt; without one, search the product and pick from its recent sales; S-number works] · 2 part of a sale [yes, pieces per product] · 3 resellable piece into avg cost [yes, same formula] · 4 refund amount [exactly what was paid] · 5 damaged [refund, no stock, cost as a separate "بضاعة تالفة" loss] · 6 refund bigger than the drawer [ask "الفلوس طلعت منين؟" drawer/outside, warn] · 7 today already closed [outside only] · 8 other day than the sale [counts on the return's day] · 9 time limit [none, warning after 14 days — may follow the receipt footer rule] · 10 exchange [return + new sale] · 11 employee returns another's sale [yes, no costs] · 12 sale still on a device [send it first].
 Stock count: 13 selling during a count [difference fixed when counted] · 14 late offline sale after a count [warn on review + alert] · 15 who confirms [owner only] · 16 full or partial [any products; others unchanged] · 17 counter sees system number [yes] · 18 two counters [one shared draft on the server, last entry wins].

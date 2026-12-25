@@ -7,7 +7,7 @@ import { sessionUsable } from './offline.ts';
 import { checkMe, finishPendingLogout, logout, startSync, syncNow } from './sync.ts';
 import { Icon } from './Icon.tsx';
 import { initials } from './names.ts';
-import { backPath, bottomNav, mayOpen, navPath, productRoute, purchaseRoute, saleRoute, screen, sideNav, type Screen } from './nav.ts';
+import { backPath, bottomNav, mayOpen, navPath, productRoute, purchaseRoute, receiptRoute, saleRoute, screen, sideNav, type Screen } from './nav.ts';
 import { Login } from './pages/Login.tsx';
 import { Home } from './pages/Home.tsx';
 import { Employees } from './pages/Employees.tsx';
@@ -23,6 +23,7 @@ import { PurchaseDone } from './pages/PurchaseDone.tsx';
 import { Suppliers } from './pages/Suppliers.tsx';
 import { Sell } from './pages/Sell.tsx';
 import { SaleDone } from './pages/SaleDone.tsx';
+import { Receipt } from './pages/Receipt.tsx';
 import { DailyClose } from './pages/DailyClose.tsx';
 
 type State = { status: 'loading' } | { status: 'in'; me: Me } | { status: 'out'; notice: string | null } | { status: 'error'; message: string };
@@ -105,7 +106,7 @@ function useLocation() {
 
 /** Screens that work offline (BUILD_PLAN §2: sell, search, scan, view stock); the rest need the net. */
 function worksOffline(path: string): boolean {
-  if (['/', '/sell', '/products', '/scan', '/more'].includes(path) || saleRoute(path) !== null) return true;
+  if (['/', '/sell', '/products', '/scan', '/more'].includes(path) || saleRoute(path) !== null || receiptRoute(path) !== null) return true;
   return productRoute(path)?.kind === 'detail';
 }
 
@@ -134,7 +135,7 @@ function Shell({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
   const bottom = bottomNav(me);
   const onBottom = bottom.some((s) => s.path === lit);
   const role = me.role === 'owner' ? 'المالك' : 'موظف';
-  const narrow = path === '/more' || path === '/scan' || purchaseRoute(path) !== null || saleRoute(path) !== null || (path === '/' && me.role === 'employee'); // as in the mockups
+  const narrow = path === '/more' || path === '/scan' || purchaseRoute(path) !== null || saleRoute(path) !== null || receiptRoute(path) !== null || (path === '/' && me.role === 'employee'); // as in the mockups
 
   return (
     <div className="app">
@@ -251,6 +252,11 @@ function Page({ path, me }: { path: string; me: Me }) {
   if (saleId) {
     if (!can(me, 'sell')) return <Message title="البيع" text="مش مسموحلك تبيع. كلّم صاحب المحل." />;
     return <SaleDone id={saleId} />;
+  }
+  const receiptId = receiptRoute(path);
+  if (receiptId) {
+    if (!can(me, 'sell')) return <Message title="البيع" text="مش مسموحلك تبيع. كلّم صاحب المحل." />;
+    return <Receipt id={receiptId} />;
   }
   const s = screen(path, me);
   if (!s) return <Message title="الصفحة دي مش موجودة" text="ارجع للرئيسية وكمّل من هناك." />;

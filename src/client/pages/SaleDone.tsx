@@ -3,6 +3,7 @@
 // Users who may see costs also get the cost of the goods sold.
 // Block 04b: a sale still on the device (outbox) is shown from what was kept: no S-number until it is sent, the
 // prices as sold, a refused one in red with the server's message. Once sent, the server's view replaces it.
+// Receipts (owner, 2026-12-26): a button opens the printable receipt (never printed automatically).
 import { useEffect, useState } from 'react';
 import { formatAmount, formatMoney } from '../../shared/money.ts';
 import { thumbText } from '../../shared/products.ts';
@@ -89,6 +90,7 @@ export function SaleDone({ id }: { id: string }) {
         <div className="kv total"><span className="k">الإجمالي</span><span className="v">{formatMoney(sale.total)}</span></div>
       </section>
 
+      <a className="btn btn-outline btn-lg" href={receiptPath(sale.id, fresh)}><Icon name="file" />اطبع الإيصال</a>
       <div className="grid g2">
         <a className="btn btn-primary btn-lg" href="/sell"><Icon name="cart" />بيعة جديدة</a>
         <a className="btn btn-outline btn-lg" href="/">الرئيسية</a>
@@ -96,6 +98,9 @@ export function SaleDone({ id }: { id: string }) {
     </div>
   );
 }
+
+/** Receipts decisions 4–5: just sold (?done=1) → the original; the sale opened later → a reprint marked "نسخة". */
+const receiptPath = (id: string, fresh: boolean) => `/sales/${id}/receipt${fresh ? '' : '?copy=1'}`;
 
 /** A sale still on this device (block 04b). */
 function QueuedSale({ record, fresh }: { record: OutboxRecord; fresh: boolean }) {
@@ -154,6 +159,7 @@ function QueuedSale({ record, fresh }: { record: OutboxRecord; fresh: boolean })
         <div className="kv total"><span className="k">الإجمالي</span><span className="v">{formatMoney(total)}</span></div>
       </section>
 
+      {!refused && <a className="btn btn-outline btn-lg" href={receiptPath(record.id, fresh)}><Icon name="file" />اطبع الإيصال</a>}
       <div className="grid g2">
         <a className="btn btn-primary btn-lg" href="/sell"><Icon name="cart" />بيعة جديدة</a>
         <a className="btn btn-outline btn-lg" href="/">الرئيسية</a>

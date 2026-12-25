@@ -92,6 +92,11 @@ export function saleRoute(path: string): string | null {
   return /^\/sales\/([0-9a-f-]{36})$/i.exec(path)?.[1] ?? null;
 }
 
+/** A sale's printable receipt: /sales/<id>/receipt (receipts, owner 2026-12-26). */
+export function receiptRoute(path: string): string | null {
+  return /^\/sales\/([0-9a-f-]{36})\/receipt$/i.exec(path)?.[1] ?? null;
+}
+
 /** The menu entry that is lit: product screens and scanning belong to "المنتجات", saved purchases to "شراء", saved sales to "بيع" (as in the mockups). */
 export function navPath(path: string): string {
   if (path === '/scan' || path.startsWith('/products/')) return '/products';
