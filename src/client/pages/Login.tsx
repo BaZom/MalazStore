@@ -1,6 +1,8 @@
 // mockups/login.html — one screen for owner and employees; the role decides which home opens.
+// Block 04b: typing a password needs the net (decision 22); offline, only a session checked within 12 hours continues.
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api.ts';
+import { useStatus } from '../device.ts';
 import { Icon } from '../Icon.tsx';
 
 export function Login({ notice }: { notice: string | null }) {
@@ -8,6 +10,7 @@ export function Login({ notice }: { notice: string | null }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { online } = useStatus();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -39,6 +42,12 @@ export function Login({ notice }: { notice: string | null }) {
             <h1 style={{ marginTop: 14 }}>أهلاً بيك!</h1>
             <p className="muted">ادخل باسم المستخدم والباسورد اللي صاحب المحل عملهولك.</p>
           </div>
+          {!online && !error && (
+            <div className="alert a-warn" role="status">
+              <Icon name="wifioff" size={18} />
+              <span>الدخول محتاج نت. وصّل النت وجرّب تاني.</span>
+            </div>
+          )}
           {(error ?? notice) && (
             <div className="alert a-bad" role="alert">
               <Icon name="alert" size={18} />

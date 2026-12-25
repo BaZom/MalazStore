@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { can, type Me } from '../shared/permissions.ts';
-import { api, ApiError, logout, takeLoggedOutNotice } from './api.ts';
+import { waitingSales } from '../shared/plural.ts';
+import { api, ApiError, isOffline, takeLoggedOutNotice } from './api.ts';
+import { clearSession, readSession, runUpdate, saveSession, useStatus } from './device.ts';
+import { sessionUsable } from './offline.ts';
+import { checkMe, finishPendingLogout, logout, startSync, syncNow } from './sync.ts';
 import { Icon } from './Icon.tsx';
 import { initials } from './names.ts';
 import { backPath, bottomNav, mayOpen, navPath, productRoute, purchaseRoute, saleRoute, screen, sideNav, type Screen } from './nav.ts';
@@ -27,16 +31,26 @@ export function App() {
   const [state, setState] = useState<State>({ status: 'loading' });
 
   useEffect(() => {
-    api<{ user: Me }>('/api/me').then(
-      ({ user }) => setState({ status: 'in', me: user }),
-      (err: unknown) => {
+    (async () => {
+      // Block 04b: a logout made offline is finished before anything else; until then the app stays logged out.
+      if (!(await finishPendingLogout())) return setState({ status: 'out', notice: null });
+      try {
+        const { user } = await api<{ user: Me }>('/api/me', { timeoutMs: 10_000 });
+        saveSession(user);
+        setState({ status: 'in', me: user });
+      } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
+          clearSession();
           setState({ status: 'out', notice: err.code === 'deactivated' ? err.message : takeLoggedOutNotice() });
+        } else if (isOffline(err)) {
+          // Decision 22: offline, continue a session the server checked within 12 hours; otherwise login needs the net.
+          const snapshot = readSession();
+          setState(snapshot && sessionUsable(snapshot, Date.now()) ? { status: 'in', me: snapshot.me } : { status: 'out', notice: null });
         } else {
           setState({ status: 'error', message: err instanceof ApiError ? err.message : 'حصلت مشكلة. جرّب تاني.' });
         }
-      },
-    );
+      }
+    })();
   }, []);
 
   if (state.status === 'loading') return null;
@@ -51,7 +65,7 @@ export function App() {
       </main>
     );
   }
-  return <Shell me={state.me} />;
+  return <Shell me={state.me} onMe={(me) => setState({ status: 'in', me })} />;
 }
 
 const today = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -89,7 +103,30 @@ function useLocation() {
   return location;
 }
 
-function Shell({ me }: { me: Me }) {
+/** Screens that work offline (BUILD_PLAN §2: sell, search, scan, view stock); the rest need the net. */
+function worksOffline(path: string): boolean {
+  if (['/', '/sell', '/products', '/scan', '/more'].includes(path) || saleRoute(path) !== null) return true;
+  return productRoute(path)?.kind === 'detail';
+}
+
+/** Block 04b decision 7: offline past the 12 hours, the app locks (a sale being confirmed still finishes). */
+function useLocked(online: boolean): boolean {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return !online && !sessionUsable(readSession(), now);
+}
+
+function Shell({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
+  const status = useStatus();
+  const locked = useLocked(status.online);
+  useEffect(() => {
+    const stop = startSync(me, onMe);
+    if (status.online) void syncNow();
+    return stop;
+  }, [me.id]); // one sync per user; a changed me (permissions) comes back through onMe
   const location = useLocation();
   const path = location.split('?')[0]!;
   const lit = navPath(path);
@@ -124,7 +161,7 @@ function Shell({ me }: { me: Me }) {
             className="icon-btn"
             style={{ marginInlineStart: 'auto', width: 40, height: 40, background: 'transparent', borderColor: 'rgba(255,255,255,.2)', color: '#fff' }}
             aria-label="خروج"
-            onClick={() => void logout(me.id)}
+            onClick={() => void logout(me)}
           >
             <Icon name="logout" size={18} />
           </button>
@@ -144,13 +181,36 @@ function Shell({ me }: { me: Me }) {
           </a>
           <span className="day">{today.format(new Date())}</span>
           <span className="spacer" />
+          <span className="sync" role="status">
+            <Icon name={status.online ? 'cloud' : 'wifioff'} size={16} />
+            <span>{status.online ? 'متصل' : 'أوفلاين'}{status.pending > 0 && ` · ${status.pending} مستنية`}</span>
+          </span>
           <a className="user-chip" href="/more" aria-label={`${me.displayName} · المزيد`} style={{ textDecoration: 'none' }}>
             <span className="avatar">{initials(me.displayName)}</span>
           </a>
         </header>
 
+        <div className="offline-banner" role="status">
+          <Icon name="wifioff" />
+          <span>النت فاصل؟ ولا يهمك، بنحفظ البيعات على الجهاز وهنبعتها أول ما يرجع.</span>
+          {status.pending > 0 && <span className="badge" style={{ background: '#fff', color: 'var(--aub)' }}>{waitingSales(status.pending)}</span>}
+        </div>
+        {status.updateReady && (
+          <div className="offline-banner" role="status" style={{ display: 'flex', background: 'var(--info-s)' }}>
+            <Icon name="refresh" />
+            <span>فيه نسخة جديدة من البرنامج.</span>
+            <button type="button" className="btn btn-primary btn-sm" onClick={runUpdate}>حدّث</button>
+          </div>
+        )}
+
         <main className={`page${narrow ? ' narrow-page' : ''}`}>
-          <Page key={location} path={path} me={me} />
+          {locked ? (
+            <Locked />
+          ) : !status.online && !worksOffline(path) ? (
+            <Message title="محتاجة نت" text="الصفحة دي محتاجة نت. البيع والبحث والمسح شغالين من غير نت." />
+          ) : (
+            <Page key={location} path={path} me={me} />
+          )}
         </main>
 
         <nav className="bottom-nav" aria-label="التنقل" style={{ ['--n' as string]: bottom.length }}>
@@ -205,6 +265,30 @@ function Page({ path, me }: { path: string; me: Me }) {
   if (path === '/sell') return <Sell me={me} />;
   if (path === '/daily-close') return <DailyClose />;
   return <Placeholder screen={s} />;
+}
+
+/** Offline for more than 12 hours since the last check: the cart and the unsent sales stay on the device. */
+function Locked() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="card stack" style={{ textAlign: 'center', alignItems: 'center' }}>
+      <Icon name="lock" size={40} />
+      <h1>وصّل النت عشان تكمّل</h1>
+      <p className="muted">بقالك أكتر من 12 ساعة من غير نت. السلة والبيعات اللي على الجهاز محفوظة، وهتتبعت أول ما النت يرجع.</p>
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void checkMe().finally(() => setBusy(false));
+        }}
+      >
+        <Icon name="refresh" />
+        {busy ? 'لحظة…' : 'جرّب تاني'}
+      </button>
+    </div>
+  );
 }
 
 function Placeholder({ screen }: { screen: Screen }) {

@@ -105,3 +105,17 @@ export function stickerCount(n: number): string {
       return `${n} ملصق`;
   }
 }
+
+/** Unsent sales waiting on the device: بيعة واحدة مستنية، بيعتين مستنيين، 3 بيعات مستنية، 11 بيعة مستنية. */
+export function waitingSales(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'بيعة واحدة مستنية';
+    case 'two':
+      return 'بيعتين مستنيين';
+    case 'few':
+      return `${n} بيعات مستنية`;
+    default:
+      return `${n} بيعة مستنية`;
+  }
+}

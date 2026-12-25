@@ -29,6 +29,8 @@ const PATHS = {
   x: 'M18 6L6 18M6 6l12 12',
   minus: 'M5 12h14',
   trend: 'M3 17l6-6 4 4 8-8 M14 7h7v7',
+  wifioff: 'M2 2l20 20 M8.5 16.5a5 5 0 0 1 7 0 M5 12.9a10 10 0 0 1 5.2-2.8 M19 12.9a10 10 0 0 0-2.4-1.7 M2 8.8a15 15 0 0 1 4.2-2.6 M22 8.8A15 15 0 0 0 10.7 5 M12 20h.01',
+  cloud: 'M17.5 19H8a6 6 0 1 1 5.7-8h.8a4.5 4.5 0 0 1 3 8z M9.5 14.5l2 2 3.5-3.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

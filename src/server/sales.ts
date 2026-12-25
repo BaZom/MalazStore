@@ -5,6 +5,8 @@
 // 2026-12-23: no minimum price) and flags (sold below that price; stock going below 0),
 // a negative `sale` stock movement per line, and products.on_hand. A sale never blocks, never changes a
 // price and never touches price_history. Employees open only their own sales and never see costs.
+// Block 04b: the owner may send a sale kept on a device under its seller's name (`soldBy`, decisions 24 and 04b-2):
+// a deactivated employee's unsent sales, or a refused one sent again. Employees can't (403).
 import { Hono, type Context } from 'hono';
 import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
@@ -126,10 +128,20 @@ export function saleRoutes(db: Db) {
     if (!body || !isUuid(body.id)) return fail(c, 400, 'invalid_body', 'البيانات مش مظبوطة.');
     const id = body.id;
 
-    // The same sale sent again: answer with the saved one (another user's id is refused).
+    // The seller: the logged-in user, or (owner only) the user named in soldBy, active or not.
+    let seller = user.id;
+    if (body.soldBy !== undefined) {
+      if (user.role !== 'owner') return fail(c, 403, 'forbidden', 'صاحب المحل بس اللي يبعت بيعة باسم حد تاني.');
+      if (!isUuid(body.soldBy)) return fail(c, 400, 'unknown_seller', 'البائع ده مش موجود.');
+      const [found] = await db.select({ id: users.id }).from(users).where(eq(users.id, body.soldBy));
+      if (!found) return fail(c, 400, 'unknown_seller', 'البائع ده مش موجود.');
+      seller = found.id;
+    }
+
+    // The same sale sent again: answer with the saved one (another seller's id is refused).
     const saved = await loadSale(db, id);
     if (saved) {
-      if (saved.createdBy !== user.id) return idTaken(c);
+      if (saved.createdBy !== seller) return idTaken(c);
       const answer: SaleSaved = { sale: viewFor(user, saved), products: stockOf(saved), repeated: true };
       return c.json(answer);
     }
@@ -150,7 +162,7 @@ export function saleRoutes(db: Db) {
     let created: boolean;
     try {
       created = await db.transaction(async (tx) => {
-        const [inserted] = await tx.insert(sales).values({ id, total, cashReceived, createdBy: user.id, createdAt }).onConflictDoNothing().returning({ id: sales.id });
+        const [inserted] = await tx.insert(sales).values({ id, total, cashReceived, createdBy: seller, createdAt }).onConflictDoNothing().returning({ id: sales.id });
         if (!inserted) return false; // saved a moment ago by the same request sent twice
         // Lock the products in a fixed order: two sales of the same product never lose an update (stock may go below 0).
         const locked = await tx.select().from(products).where(inArray(products.id, lines.map((l) => l.productId))).orderBy(asc(products.id)).for('update');
@@ -169,7 +181,7 @@ export function saleRoutes(db: Db) {
             belowListPrice: line.unitPrice < listPrice,
             stockWentNegative: p.onHand - line.qty < 0,
           });
-          await tx.insert(stockMovements).values({ productId: p.id, type: 'sale', qtyDelta: -line.qty, unitCost: p.avgCost, sourceId: line.id, createdBy: user.id });
+          await tx.insert(stockMovements).values({ productId: p.id, type: 'sale', qtyDelta: -line.qty, unitCost: p.avgCost, sourceId: line.id, createdBy: seller });
           await tx.update(products).set({ onHand: p.onHand - line.qty }).where(eq(products.id, p.id));
         }
         return true;
@@ -180,7 +192,7 @@ export function saleRoutes(db: Db) {
     }
 
     const sale = (await loadSale(db, id))!;
-    if (!created && sale.createdBy !== user.id) return idTaken(c);
+    if (!created && sale.createdBy !== seller) return idTaken(c);
     const answer: SaleSaved = { sale: viewFor(user, sale), products: stockOf(sale), repeated: !created };
     return c.json(answer, created ? 201 : 200);
   });

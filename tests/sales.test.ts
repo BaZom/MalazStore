@@ -5,6 +5,8 @@
 // sales below the selling price in force (owner adjustments 2026-12-23: no minimum price) and past stock are
 // saved and flagged; two sales of the last piece at once are both saved (stock −1, no lost update); employees
 // never get costs.
+// Block 04b: the owner sends a deactivated employee's unsent sale under the employee's name (soldBy); employees
+// can't. (A sale timed before an owner price change is compared with the old price: tests/credit.test.ts.)
 //
 // Dates are relative to the day the tests run: "3 Dec" and "5 Dec" = today.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -321,5 +323,47 @@ describe('never blocked, flags, races and the drawer (fresh tables)', () => {
     expect(defaultCloseDay('2026-12-04', at('05:59:00'))).toBe('2026-12-05');
     expect(defaultCloseDay('2026-12-05', at('02:00:00'))).toBe('2026-12-06');
     expect(defaultCloseDay(null, at('06:00:00'))).toBe('2026-12-06');
+  });
+});
+
+describe('block 04b: the owner sends a sale kept on a device under its seller (soldBy)', () => {
+  beforeAll(async () => {
+    await setup();
+    await buy([{ productId: id['Oral-B iO9']!, qty: 5, unitCost: EGP(950) }]);
+  });
+
+  it('a deactivated employee’s sale: saved under the employee, once; employees can’t use soldBy; an unknown seller is refused', async () => {
+    const [ahmedRow] = await db.select().from(users).where(eq(users.username, 'ahmed'));
+    const [mohamedRow] = await db.select().from(users).where(eq(users.username, 'mohamed'));
+    // أحمد sold offline an hour ago; then the owner deactivated him before the sale was sent.
+    const body = saleBody([{ productId: id['Oral-B iO9']!, qty: 1, unitPrice: EGP(1_200) }], EGP(1_200), { createdAt: new Date(Date.now() - 60 * 60_000).toISOString() });
+    expect((await call(owner, `/api/employees/${ahmedRow!.id}`, 'PATCH', { active: false })).status).toBe(200);
+
+    // Employees can't send for someone else (not even for themselves through soldBy).
+    expect((await sell(mohamed, { ...body, soldBy: ahmedRow!.id })).status).toBe(403);
+    expect((await sell(mohamed, { ...body, soldBy: mohamedRow!.id })).status).toBe(403);
+    // Unknown seller.
+    const unknown = await sell(owner, { ...body, soldBy: randomUUID() });
+    expect(unknown.status).toBe(400);
+    expect(await json<{ error: string }>(unknown)).toMatchObject({ error: 'unknown_seller' });
+    expect(await db.select().from(sales)).toHaveLength(0);
+
+    const res = await sell(owner, { ...body, soldBy: ahmedRow!.id });
+    expect(res.status).toBe(201);
+    const saved = await json<SaleSaved>(res);
+    expect(saved.sale).toMatchObject({ id: body.id, createdByName: 'أحمد محمد', createdAt: body.createdAt });
+    expect(saved.products).toEqual([{ id: id['Oral-B iO9'], onHand: 4 }]);
+    const [row] = await db.select().from(sales).where(eq(sales.id, body.id));
+    expect(row!.createdBy).toBe(ahmedRow!.id);
+    const moves = await db.select().from(stockMovements).where(and(eq(stockMovements.productId, id['Oral-B iO9']!), eq(stockMovements.type, 'sale')));
+    expect(moves.map((m) => [m.qtyDelta, m.createdBy])).toEqual([[-1, ahmedRow!.id]]);
+
+    // Sent again (a retry after a timeout): the saved one, not a conflict; without soldBy it is someone else's id.
+    const again = await sell(owner, { ...body, soldBy: ahmedRow!.id });
+    expect(again.status).toBe(200);
+    expect(await json<SaleSaved>(again)).toMatchObject({ repeated: true, sale: { id: body.id } });
+    expect((await sell(owner, body)).status).toBe(409);
+    expect(await db.select().from(sales)).toHaveLength(1);
+    expect((await product('Oral-B iO9')).onHand).toBe(4);
   });
 });
