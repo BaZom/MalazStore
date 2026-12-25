@@ -378,7 +378,7 @@ Suppliers: **النيل للإلكترونيات** (العتبة) · **مخزن 
 - Stack as in §1; repo `BaZom/MalazStore`; one branch per block → PR → owner reviews and merges.
 - Payments: **cash only** in v1.
 - **No sale is ever blocked**: warn + flag for the owner instead.
-- **Offline**: works in the browser (service worker + IndexedDB); v1 scope in §2; offline login lasts 12 hours.
+- **Offline**: works in the browser (service worker + localStorage); v1 scope in §2; offline login lasts 12 hours.
 - **Suppliers** required on every purchase; **price history** kept for cost and selling price.
 - Schema choices (owner, 2026-12-20): ~~a product can have several barcodes~~ replaced 2026-12-23 by **one shop barcode per product, made by the app**; one barcode never points to two products; **refunds come out of the drawer**; negative stock counts as 0 in the average-cost formula; receipt numbers **may skip**; **no separate activity log**; the owner can **mark alerts as seen**.
 - Search (owner, 2026-12-20): Arabic letter variants count as the same; products get an optional **second name**; **no outside barcode lookup**.
