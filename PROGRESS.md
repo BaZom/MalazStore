@@ -306,6 +306,22 @@ Branch `feature/block-04b-offline` (from `feature/block-04-sales` after the owne
 I'll assume: the device copy never holds costs; no S-number until sent; a product made on another device can't be sold offline until the net is back; offline stock = device copy minus this device's unsent sales; fonts self-hosted as files; a simple logo icon; `navigator.storage.persist()` asked after the first queued sale; a device clock behind is accepted; two tabs are harmless (one sync runner, server saves once).
 Found while planning: a logout made offline leaves the httpOnly session cookie working (`src/client/api.ts` `logout` ignores the failed call) — fixed in 04b with a "logout pending" flag sent at the next online start. Fonts load from Google (`src/client/index.html`) — self-hosted in 04b.
 
+## Receipts (owner, 2026-12-26) — first part of block 05, all as recommended
+Branch `feature/block-05-inventory`. No mockup; receipts move from "Ideas for later" into v1.
+1. Printed from the browser on an 80 mm thermal roll; the same page prints at the top of an A4 sheet.
+2. Content: shop name and logo, address and phone, sale number S-… with its barcode (Code 128, our own SVG), date and time, seller, lines (name, qty, price, line total), total, cash received, change, a footer line.
+3. Footer: the shop's return rule. **Address, phone and footer text still to come from the owner** (placeholders in one file until then).
+4. A button "اطبع الإيصال" on the sale-done page and on the sale's page later; never printed automatically.
+5. A reprint is marked "نسخة".
+6. An offline sale (no S-number yet) prints without number and barcode, marked "الرقم هيظهر لما تتبعت"; it can be printed again once sent.
+7. Only the price the customer paid is shown (no list price, no discount line).
+
+## Block 05 questions (asked 2026-12-26, waiting for the owner; recommendation in brackets)
+Returns: 1 find the sale [scan the receipt; without one, search the product and pick from its recent sales; S-number works] · 2 part of a sale [yes, pieces per product] · 3 resellable piece into avg cost [yes, same formula] · 4 refund amount [exactly what was paid] · 5 damaged [refund, no stock, cost as a separate "بضاعة تالفة" loss] · 6 refund bigger than the drawer [ask "الفلوس طلعت منين؟" drawer/outside, warn] · 7 today already closed [outside only] · 8 other day than the sale [counts on the return's day] · 9 time limit [none, warning after 14 days — may follow the receipt footer rule] · 10 exchange [return + new sale] · 11 employee returns another's sale [yes, no costs] · 12 sale still on a device [send it first].
+Stock count: 13 selling during a count [difference fixed when counted] · 14 late offline sale after a count [warn on review + alert] · 15 who confirms [owner only] · 16 full or partial [any products; others unchanged] · 17 counter sees system number [yes] · 18 two counters [one shared draft on the server, last entry wins].
+Log and alerts: 19 log lists [sales, purchases (cancelled marked), returns, confirmed counts] · 20 alert kinds [below price, negative stock, never bought, late after close, close difference, count difference, damaged return; owner only] · 21 seen [per alert + "شفت الكل", archive tab].
+Assumed: one condition per product per return; reason required for count differences; negative stock fixed by the count; owner may cancel an open count (kept); a returned flagged sale keeps its alert.
+
 ## Order and stickers (owner, 2026-12-26)
 - Blocks 05 (history, returns, stock count, alerts) and 06 (reports) come **before go-live**; BUILD_PLAN §3 updated.
 - Stickers show the selling price at printing time under the barcode (built on `feature/block-04b-offline`).
