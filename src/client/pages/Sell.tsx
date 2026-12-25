@@ -6,6 +6,9 @@
 // Cash less than the total is refused (decision 6): "ناقص" and the confirm button is disabled.
 // The cart is kept on the device until saved or "امسح" (like the purchase screen); its sale id is kept with it,
 // so the server saves it once even if it is sent twice.
+// Block 04b: offline (known, or the request gets no answer in 10 seconds) the sale is kept on the device (outbox)
+// and sent by sync.ts when the net is back; the products come from the device copy, stock minus this device's
+// unsent sales. "منتج جديد" needs the net.
 import { useEffect, useRef, useState } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
@@ -13,8 +16,11 @@ import { pieces, productCount } from '../../shared/plural.ts';
 import { thumbText, type Product } from '../../shared/products.ts';
 import { MAX_QTY } from '../../shared/stock.ts';
 import type { SaleSaved } from '../../shared/sales.ts';
-import { api } from '../api.ts';
+import { api, isOffline } from '../api.ts';
+import { applyStock, getStatus, NO_COPY, queueSale, readCatalog, readOutbox, saveCatalog, StorageFullError, useStatus } from '../device.ts';
 import { draftKey, useDraft } from '../draft.ts';
+import { stockWithPending, type OutboxBody, type OutboxRecord } from '../offline.ts';
+import { syncNow } from '../sync.ts';
 import { Icon } from '../Icon.tsx';
 import { navigate } from '../nav.ts';
 import { count, errorText, newId, NoticeBox, StockBadge, type Notice } from '../ui.tsx';
@@ -50,18 +56,29 @@ export function Sell({ me }: { me: Me }) {
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const { online } = useStatus(); // also re-renders when the outbox changes (stock minus unsent sales)
 
   useEffect(() => {
+    function show(list: Product[]) {
+      setProducts(list);
+      // "بيع" from a product page: add it once (a reload must not add it again).
+      const start = new URLSearchParams(window.location.search).get('product');
+      const first = start && list.find((x) => x.id === start);
+      if (first) addLine(first, false);
+      if (start) window.history.replaceState(null, '', '/sell');
+    }
+    function fromCopy() {
+      const copy = readCatalog();
+      if (copy) show(copy.products);
+      else setLoadError(NO_COPY);
+    }
+    if (!getStatus().online) return fromCopy();
     api<{ products: Product[] }>('/api/products').then(
       (r) => {
-        setProducts(r.products);
-        // "بيع" from a product page: add it once (a reload must not add it again).
-        const start = new URLSearchParams(window.location.search).get('product');
-        const first = start && r.products.find((x) => x.id === start);
-        if (first) addLine(first, false);
-        if (start) window.history.replaceState(null, '', '/sell');
+        saveCatalog(r.products);
+        show(r.products);
       },
-      (err: unknown) => setLoadError(errorText(err)),
+      (err: unknown) => (isOffline(err) ? fromCopy() : setLoadError(errorText(err))),
     );
   }, []);
 
@@ -100,7 +117,8 @@ export function Sell({ me }: { me: Me }) {
   if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
   if (!products) return null;
 
-  const byId = new Map(products.map((p) => [p.id, p]));
+  const shown = stockWithPending(products, readOutbox());
+  const byId = new Map(shown.map((p) => [p.id, p]));
   const lines = draft.lines.flatMap((l) => {
     const product = byId.get(l.productId);
     return product ? [{ ...l, product }] : [];
@@ -132,19 +150,45 @@ export function Sell({ me }: { me: Me }) {
     if (cash < total) return setNotice({ kind: 'bad', text: `المبلغ ناقص ${formatMoney(total - cash)}.` });
     sending.current = true;
     setBusy(true);
-    try {
-      const { sale } = await api<SaleSaved>('/api/sales', {
-        method: 'POST',
-        body: { id: draft.id, createdAt: new Date().toISOString(), cashReceived: cash, lines: body },
-      });
-      clearDraft();
-      navigate(`/sales/${sale.id}?done=1`);
-      return;
-    } catch (err) {
-      setNotice({ kind: 'bad', text: errorText(err) }); // the cart keeps its id: a retry can't save twice
+    const sale: OutboxBody = { id: draft.id, createdAt: new Date().toISOString(), cashReceived: cash, lines: body };
+    if (getStatus().online) {
+      try {
+        const saved = await api<SaleSaved>('/api/sales', { method: 'POST', body: sale, timeoutMs: 10_000 });
+        applyStock(saved.products);
+        clearDraft();
+        navigate(`/sales/${saved.sale.id}?done=1`);
+        return;
+      } catch (err) {
+        if (!isOffline(err)) {
+          setNotice({ kind: 'bad', text: errorText(err) }); // the cart keeps its id: a retry can't save twice
+          sending.current = false;
+          setBusy(false);
+          return;
+        }
+        // no answer: keep it on the device (if the server did save it, sending it again answers "saved before")
+      }
     }
-    sending.current = false;
-    setBusy(false);
+    const record: OutboxRecord = {
+      id: sale.id,
+      userId: me.id,
+      userName: me.displayName,
+      body: sale,
+      show: Object.fromEntries(lines.map((l) => [l.product.id, { name: l.product.name, category: l.product.category, price: l.product.defaultPrice }])),
+      status: 'waiting',
+      tries: 0,
+      lastTryAt: null,
+    };
+    try {
+      queueSale(record);
+    } catch (err) {
+      setNotice({ kind: 'bad', text: err instanceof StorageFullError ? err.message : errorText(err) }); // the cart stays
+      sending.current = false;
+      setBusy(false);
+      return;
+    }
+    clearDraft();
+    navigate(`/sales/${sale.id}?done=1`);
+    void syncNow();
   }
 
   return (
@@ -157,8 +201,13 @@ export function Sell({ me }: { me: Me }) {
       </div>
       <div className="split">
         <div className="stack">
-          <ProductPicker products={products} onPick={(p) => addLine(p)} onNew={mayAddProducts ? openNewProduct : undefined} />
-          {draft.newProduct && mayAddProducts && (
+          <ProductPicker
+            products={shown}
+            onPick={(p) => addLine(p)}
+            onNew={mayAddProducts && online ? openNewProduct : undefined}
+            missing={online ? undefined : 'مش على الجهاز ده. وصّل النت وجرّب تاني.'}
+          />
+          {draft.newProduct && mayAddProducts && online && (
             <NewProductForm
               key={prefill ?? ''}
               me={me}
@@ -220,6 +269,7 @@ export function Sell({ me }: { me: Me }) {
             {flagged && (
               <div className="alert a-info"><Icon name="bell" size={18} /><span>فيه تنبيه في البيعة دي. هتتسجل عادي، وصاحب المحل هيشوفه في التنبيهات.</span></div>
             )}
+            <div className="alert a-warn only-offline"><Icon name="wifioff" size={18} /><span>أنت أوفلاين. البيعة هتتحفظ على الجهاز وهتتبعت لوحدها أول ما النت يرجع.</span></div>
             {short && <div className="alert a-bad" role="alert"><Icon name="alert" size={18} /><span>المبلغ ناقص. خد الفلوس كاملة أو قلّل السعر.</span></div>}
             <NoticeBox notice={notice} />
             <button className="btn btn-primary btn-lg btn-block" type="button" disabled={busy || short || lines.length === 0} onClick={() => void confirm()}>

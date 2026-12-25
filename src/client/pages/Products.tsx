@@ -1,15 +1,19 @@
 // mockups/products.html — the whole list, searched on the device (name, second name, any barcode), with
 // stock filters (block 03 decision 11: قليل = 1–3 pieces). Cost and last supplier: users who see costs only.
 // "اطبع الباركود" opens the stickers page with the products shown (one sticker per piece in the shop).
-import { useMemo, useState } from 'react';
+// Block 04b: offline, the list comes from the device copy (stock minus this device's unsent sales, no costs),
+// with when it was taken; refresh and stickers need the net.
+import { useEffect, useMemo, useState } from 'react';
 import { formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
 import { pieces, productCount } from '../../shared/plural.ts';
 import { matchesSearch, thumbText, type Product } from '../../shared/products.ts';
 import { STOCK_LEVEL_LABELS, stockLevel, type StockLevel } from '../../shared/stock.ts';
-import { api } from '../api.ts';
+import { api, isOffline } from '../api.ts';
+import { NO_COPY, readCatalog, readOutbox, saveCatalog, useStatus } from '../device.ts';
 import { Icon } from '../Icon.tsx';
-import { errorText, NoticeBox, StockBadge, useLoadOnReturn } from '../ui.tsx';
+import { stockWithPending } from '../offline.ts';
+import { errorText, NoticeBox, StockBadge, timeWhen, useLoadOnReturn } from '../ui.tsx';
 import { stickersPath } from './Stickers.tsx';
 
 const FILTERS: (StockLevel | 'all')[] = ['all', 'ok', 'low', 'out'];
@@ -27,6 +31,16 @@ export function Products({ me }: { me: Me }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockLevel | 'all'>('all');
   const [refreshing, setRefreshing] = useState(false);
+  const [copyAt, setCopyAt] = useState<string | null>(null); // offline: when the device copy was taken
+  const { online } = useStatus();
+
+  function fromCopy() {
+    const copy = readCatalog();
+    if (!copy) return setLoadError(NO_COPY);
+    setProducts(stockWithPending(copy.products, readOutbox()));
+    setCopyAt(copy.at);
+    setLoadError(null);
+  }
 
   // Loads the whole list. Also behind the refresh button, to show products added on another phone
   // since this screen opened; the search text and filter stay as they are.
@@ -35,21 +49,27 @@ export function Products({ me }: { me: Me }) {
     api<{ products: Product[] }>('/api/products')
       .then(
         (r) => {
+          saveCatalog(r.products);
           setProducts(r.products);
+          setCopyAt(null);
           setLoadError(null);
         },
-        (err: unknown) => setLoadError(errorText(err)),
+        (err: unknown) => (isOffline(err) ? fromCopy() : setLoadError(errorText(err))),
       )
       .finally(() => setRefreshing(false));
   }
 
   useLoadOnReturn(load);
+  useEffect(() => {
+    if (online && copyAt) load(); // the net is back: the server's list again
+  }, [online]);
 
   const matching = useMemo(() => (products ?? []).filter((p) => matchesSearch(p, query)), [products, query]);
   const found = filter === 'all' ? matching : matching.filter((p) => stockLevel(p.onHand) === filter);
   const counts = (level: StockLevel | 'all') => (level === 'all' ? matching.length : matching.filter((p) => stockLevel(p.onHand) === level).length);
   const inShop = (products ?? []).reduce((n, p) => n + Math.max(p.onHand, 0), 0);
   const showCost = can(me, 'viewCosts');
+  const offlineList = copyAt !== null; // the device copy has no costs: "—"
   const searching = query.trim() !== '';
 
   return (
@@ -58,9 +78,10 @@ export function Products({ me }: { me: Me }) {
         <div>
           <h1>المنتجات</h1>
           <p>{products ? (products.length ? `${productCount(products.length)} · ${inShop ? pieces(inShop) : '0 قطعة'} في المحل` : 'لسه مفيش منتجات') : ' '}</p>
+          {copyAt && <p className="small muted"><Icon name="wifioff" size={14} /> من غير نت · آخر تحديث {timeWhen(copyAt)}</p>}
         </div>
         <div className="actions">
-          {found.length > 0 && (
+          {found.length > 0 && online && !offlineList && (
             <a className="btn btn-outline" href={stickersPath(found.map((p) => p.id), 'stock')} title="اطبع ملصقات الباركود للمنتجات اللي ظاهرة">
               <Icon name="barcode" />
               اطبع الباركود
@@ -82,7 +103,7 @@ export function Products({ me }: { me: Me }) {
             <Icon name="search" />
             <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="دوّر باسم المنتج أو الباركود" />
           </label>
-          <button type="button" className="icon-btn" onClick={load} disabled={refreshing} aria-label="حدّث القايمة" title="حدّث القايمة">
+          <button type="button" className="icon-btn" onClick={load} disabled={refreshing || !online} aria-label="حدّث القايمة" title="حدّث القايمة">
             <Icon name="refresh" />
           </button>
           <a className="icon-btn dark" href="/scan" aria-label="امسح باركود">
@@ -155,7 +176,7 @@ export function Products({ me }: { me: Me }) {
                             {p.barcode ? <span className="ltr small">{p.barcode}</span> : <span className="small muted">—</span>}
                           </td>
                           <td className="n" data-label="سعر البيع">{formatMoney(p.defaultPrice)}</td>
-                          {showCost && <td className="n" data-label="التكلفة">{cost === null ? '—' : formatMoney(cost)}</td>}
+                          {showCost && <td className="n" data-label="التكلفة">{cost === null || offlineList ? '—' : formatMoney(cost)}</td>}
                           {showCost && (
                             <td data-label="آخر مورّد">
                               {p.lastSupplierName && p.lastSupplierId ? (

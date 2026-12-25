@@ -2,11 +2,14 @@
 // products. An unknown code is not used (owner adjustments 2026-12-23: only the shop's own barcodes): "مش
 // متسجل", and "منتج جديد" (which gets a new shop barcode) for users who may add products.
 // "اشتري منه" (block 03) opens the purchase screen with the product.
+// Block 04b: offline, the code is looked up in the device copy; a code not in it can't be checked or added.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { can, type Me } from '../../shared/permissions.ts';
 import { cleanBarcode, isValidBarcode, type Product } from '../../shared/products.ts';
-import { api, ApiError } from '../api.ts';
+import { api, ApiError, isOffline } from '../api.ts';
+import { getStatus, readCatalog, readOutbox, useStatus } from '../device.ts';
 import { Icon } from '../Icon.tsx';
+import { stockWithPending } from '../offline.ts';
 import { getDetector } from '../scanner.ts';
 import { errorText, NoticeBox, ProductRow } from '../ui.tsx';
 
@@ -15,22 +18,31 @@ type Result =
   | { status: 'looking'; code: string }
   | { status: 'found'; code: string; product: Product }
   | { status: 'unknown'; code: string }
+  | { status: 'missing'; code: string } // offline and not in the device copy
   | { status: 'error'; message: string };
 
 export function Scan({ me }: { me: Me }) {
   const [result, setResult] = useState<Result>({ status: 'idle' });
   const [manual, setManual] = useState('');
   const scanning = result.status === 'idle';
+  const { online } = useStatus();
+
+  function fromCopy(code: string) {
+    const product = stockWithPending(readCatalog()?.products ?? [], readOutbox()).find((p) => p.barcode === code);
+    setResult(product ? { status: 'found', code, product } : { status: 'missing', code });
+  }
 
   async function lookUp(raw: string) {
     const code = cleanBarcode(raw);
     if (!isValidBarcode(code)) return setResult({ status: 'error', message: 'اكتب رقم الباركود: أرقام أو حروف إنجليزي من غير مسافات.' });
+    if (!getStatus().online) return fromCopy(code);
     setResult({ status: 'looking', code });
     try {
       const { product } = await api<{ product: Product }>(`/api/products/lookup?barcode=${encodeURIComponent(code)}`);
       setResult({ status: 'found', code, product });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'unknown_barcode') setResult({ status: 'unknown', code });
+      else if (isOffline(err)) fromCopy(code);
       else setResult({ status: 'error', message: errorText(err) });
     }
   }
@@ -67,9 +79,9 @@ export function Scan({ me }: { me: Me }) {
               </div>
               <ProductRow product={result.product} />
             </section>
-            <div className={can(me, 'purchase') ? 'grid g2' : undefined}>
+            <div className={can(me, 'purchase') && online ? 'grid g2' : undefined}>
               <a className="btn btn-primary btn-block" href={`/products/${result.product.id}`}>افتح المنتج</a>
-              {can(me, 'purchase') && (
+              {can(me, 'purchase') && online && (
                 <a className="btn btn-outline btn-block" href={`/purchase?product=${result.product.id}`}>
                   <Icon name="box" />
                   اشتري منه
@@ -80,6 +92,15 @@ export function Scan({ me }: { me: Me }) {
         )}
 
         {result.status === 'unknown' && <Unknown me={me} code={result.code} />}
+        {result.status === 'missing' && (
+          <section className="card stack tight" style={{ borderColor: '#F5DFA0' }}>
+            <div className="row">
+              <span className="badge b-low">مش لاقيينه</span>
+              <span className="small muted">الباركود <span className="ltr">{result.code}</span></span>
+            </div>
+            <p className="small">مش على الجهاز ده. وصّل النت وجرّب تاني.</p>
+          </section>
+        )}
         {result.status === 'error' && <NoticeBox notice={{ kind: 'bad', text: result.message }} />}
 
         <form className="card stack tight" onSubmit={submitManual}>

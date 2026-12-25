@@ -22,7 +22,8 @@ export const looksLikeBarcode = (text: string) => /^\d{6,}$/.test(cleanBarcode(t
  * barcode. With `onNew` (users who may add products): "منتج جديد" beside the search, and the typed name
  * offered as a new product. An unknown barcode is not used: "مش متسجل" (+ "منتج جديد" with `onNew`).
  */
-export function ProductPicker({ products, onPick, onNew }: { products: Product[]; onPick: (p: Product) => void; onNew?: (text: string) => void }) {
+/** `missing`: what to say when nothing matches and no new product can be made here (offline: not on this device). */
+export function ProductPicker({ products, onPick, onNew, missing = 'قول لصاحب المحل يضيفه.' }: { products: Product[]; onPick: (p: Product) => void; onNew?: (text: string) => void; missing?: string }) {
   const [query, setQuery] = useState('');
   const [camera, setCamera] = useState(false);
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
@@ -107,7 +108,7 @@ export function ProductPicker({ products, onPick, onNew }: { products: Product[]
               </button>
             </span>
           ) : (
-            <span>مش لاقيينه. قول لصاحب المحل يضيفه.</span>
+            <span>مش لاقيينه. {missing}</span>
           )}
         </div>
       )}
@@ -128,7 +129,7 @@ export function ProductPicker({ products, onPick, onNew }: { products: Product[]
                 منتج جديد
               </button>
             ) : (
-              'قول لصاحب المحل يضيفه.'
+              missing
             )}
           </span>
         </div>

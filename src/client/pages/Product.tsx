@@ -1,6 +1,8 @@
 // mockups/product.html — stock, prices, the shop barcode with "اطبع الباركود", the latest stock movements
 // (quantities only), "اشتري منه", "بيع", where we bought it (users who see costs) and (owner) the latest price
 // changes. The product's full history arrives with block 05.
+// Block 04b: offline, the basics come from the device copy (stock minus this device's unsent sales) and "بيع"
+// works; movements, price history, edit, stickers and "اشتري منه" need the net.
 import { useEffect, useState } from 'react';
 import { formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
@@ -8,19 +10,31 @@ import { pieces } from '../../shared/plural.ts';
 import { thumbText, type PriceChange, type Product } from '../../shared/products.ts';
 import { purchaseNumber, saleNumber } from '../../shared/stock.ts';
 import type { ProductMovement, SupplierPrice } from '../../shared/purchasing.ts';
-import { api } from '../api.ts';
+import { api, isOffline } from '../api.ts';
+import { getStatus, readCatalog, readOutbox } from '../device.ts';
 import { Icon, type IconName } from '../Icon.tsx';
+import { stockWithPending } from '../offline.ts';
 import { count, dayMonth, errorText, NoticeBox, priceWhen, productMeta, StockBadge, supplierInitials } from '../ui.tsx';
 import { stickersPath } from './Stickers.tsx';
 
 type Detail = { product: Product; movements: ProductMovement[]; supplierPrices?: SupplierPrice[]; history?: PriceChange[] };
 
+const NEEDS_NET = 'محتاجة نت';
+
 export function ProductPage({ me, id }: { me: Me; id: string }) {
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [offline, setOffline] = useState(false); // shown from the device copy
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<Detail>(`/api/products/${id}`).then(setDetail, (err: unknown) => setLoadError(errorText(err)));
+    function fromCopy() {
+      const product = stockWithPending(readCatalog()?.products ?? [], readOutbox()).find((p) => p.id === id);
+      if (!product) return setLoadError('المنتج ده مش على الجهاز ده. وصّل النت وجرّب تاني.');
+      setOffline(true);
+      setDetail({ product, movements: [] });
+    }
+    if (!getStatus().online) return fromCopy();
+    api<Detail>(`/api/products/${id}`).then(setDetail, (err: unknown) => (isOffline(err) ? fromCopy() : setLoadError(errorText(err))));
   }, [id]);
 
   if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
@@ -37,13 +51,14 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
         </div>
         <div className="actions">
           <StockBadge onHand={product.onHand} long style={{ fontSize: 14, padding: '6px 14px' }} />
-          {me.role === 'owner' && (
+          {offline && (me.role === 'owner' || can(me, 'addProducts')) && <span className="small muted">التعديل وتاريخ الأسعار: {NEEDS_NET}</span>}
+          {me.role === 'owner' && !offline && (
             <a className="btn btn-ghost btn-sm" href={`/products/${product.id}/history`}>
               <Icon name="trend" size={18} />
               تاريخ الأسعار
             </a>
           )}
-          {can(me, 'addProducts') && (
+          {can(me, 'addProducts') && !offline && (
             <a className="btn btn-ghost btn-sm" href={`/products/${product.id}/edit`}>
               <Icon name="edit" size={18} />
               تعديل
@@ -56,22 +71,31 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
         <div className="stack">
           <Prices product={product} />
           {history && <HistoryCard product={product} history={history} />}
-          <Movements me={me} product={product} movements={movements} />
+          {offline ? (
+            <section className="card">
+              <div className="card-head"><h2>آخر العمليات</h2></div>
+              <div className="empty small"><Icon name="wifioff" size={16} /> {NEEDS_NET}</div>
+              <div className="kv total"><span className="k">الرصيد على الجهاز ده</span><span className="v">{count(product.onHand)}</span></div>
+            </section>
+          ) : (
+            <Movements me={me} product={product} movements={movements} />
+          )}
         </div>
         <aside className="stack">
           {(can(me, 'purchase') || can(me, 'sell')) && (
             <section className="card">
               <h2 style={{ marginBottom: 12 }}>عايز تعمل إيه؟</h2>
               <div className="stack tight">
-                {can(me, 'purchase') && (
+                {can(me, 'purchase') && !offline && (
                   <a className="btn btn-primary btn-block btn-lg" href={`/purchase?product=${product.id}`}>
                     <Icon name="box" />
                     اشتري منه
                   </a>
                 )}
+                {can(me, 'purchase') && offline && <p className="small muted">اشتري منه: {NEEDS_NET}</p>}
                 {can(me, 'sell') && (
                   <>
-                    <a className={`btn ${can(me, 'purchase') ? 'btn-outline' : 'btn-primary btn-lg'} btn-block`} href={`/sell?product=${product.id}`}>
+                    <a className={`btn ${can(me, 'purchase') && !offline ? 'btn-outline' : 'btn-primary btn-lg'} btn-block`} href={`/sell?product=${product.id}`}>
                       <Icon name="cart" />
                       بيع
                     </a>
@@ -87,7 +111,7 @@ export function ProductPage({ me, id }: { me: Me; id: string }) {
             </section>
           )}
           {supplierPrices && <BoughtFrom me={me} prices={supplierPrices} />}
-          <Barcode product={product} />
+          <Barcode product={product} offline={offline} />
         </aside>
       </div>
     </div>
@@ -238,17 +262,21 @@ function BoughtFrom({ me, prices }: { me: Me; prices: SupplierPrice[] }) {
 }
 
 /** The shop's own barcode (made by the app, never changed) and "اطبع الباركود" (anyone who sees products). */
-function Barcode({ product }: { product: Product }) {
+function Barcode({ product, offline }: { product: Product; offline: boolean }) {
   return (
     <section className="card">
       <h2 style={{ marginBottom: 6 }}>الباركود</h2>
       {product.barcode ? (
         <>
           <div className="kv"><span className="k">باركود المحل</span><span className="v ltr">{product.barcode}</span></div>
-          <a className="btn btn-outline btn-block" style={{ marginTop: 12 }} href={stickersPath([product.id])}>
-            <Icon name="barcode" />
-            اطبع الباركود
-          </a>
+          {offline ? (
+            <p className="small muted" style={{ marginTop: 12 }}>طباعة الباركود: {NEEDS_NET}</p>
+          ) : (
+            <a className="btn btn-outline btn-block" style={{ marginTop: 12 }} href={stickersPath([product.id])}>
+              <Icon name="barcode" />
+              اطبع الباركود
+            </a>
+          )}
           <p className="small muted" style={{ marginTop: 8 }}>السيستم عمله للمنتج ده ومش بيتغير. اطبعه والزقه على المنتج.</p>
         </>
       ) : (

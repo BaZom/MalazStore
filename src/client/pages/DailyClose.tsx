@@ -2,12 +2,17 @@
 // out for purchases), the count (typed, or by banknotes), the reason when it differs, the float left for
 // tomorrow and what to hand over. The very first close asks for the opening float (decision 1). A close is
 // never edited (decision 19); if someone else closed the day first, their close is shown (decision 20).
+// Block 04b decision 4: before closing, this device's unsent sales are sent; any left are named (count and total)
+// and the close may still go ahead.
 import { useEffect, useState } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
 import { salesCount } from '../../shared/plural.ts';
 import { CLOSE_REASON_MAX, shiftDay, type DailyClosePreview, type DailyCloseView, type DrawerNumbers } from '../../shared/sales.ts';
 import { api, ApiError } from '../api.ts';
+import { getStatus, readOutbox } from '../device.ts';
 import { Icon } from '../Icon.tsx';
+import { recordTotal } from '../offline.ts';
+import { syncNow } from '../sync.ts';
 import { errorText, NoticeBox, timeWhen, type Notice } from '../ui.tsx';
 
 const NOTES = [200, 100, 50, 20, 10, 5, 1] as const; // Egyptian banknotes, pounds
@@ -83,6 +88,24 @@ export function DailyClose() {
     if (floatValue === null) return setNotice({ kind: 'bad', text: 'اكتب الفكة اللي هتسيبها لبكرة، بالأرقام.' });
     if (floatValue > countedValue) return setNotice({ kind: 'bad', text: 'الفكة اللي هتسيبها أكتر من اللي في الدرج.' });
     if (diff !== 0 && !reason.trim()) return setNotice({ kind: 'bad', text: 'اكتب سبب الفرق.' });
+
+    // Send this device's unsent sales first; if some went, the numbers moved: show them before closing.
+    const before = readOutbox().length;
+    if (before > 0) {
+      setBusy(true);
+      if (getStatus().online) await syncNow();
+      setBusy(false);
+      const left = readOutbox();
+      if (left.length < before) {
+        const fresh = await api<DailyClosePreview>(`/api/daily-close?day=${preview!.day}`).catch(() => null);
+        if (fresh) setPreview({ ...preview!, numbers: fresh.numbers });
+        return setNotice({ kind: 'bad', text: 'اتبعتت بيعات كانت على الجهاز ده، والأرقام اتحدّثت. راجعها واقفل تاني.' });
+      }
+      if (left.length > 0) {
+        const total = left.reduce((sum, r) => sum + recordTotal(r), 0);
+        if (!window.confirm(`فيه ${salesCount(left.length)} على الجهاز ده لسه متبعتتش (${formatMoney(total)}). مش هتدخل في حساب القفل ده. تقفل برضه؟`)) return;
+      }
+    }
     if (!window.confirm(`تقفل يوم ${dayText(preview!.day)}؟ القفل مش بيتعدّل بعد كده.`)) return;
     setBusy(true);
     try {
