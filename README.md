@@ -20,7 +20,7 @@ npm run db:seed           # December example data: owner, ahmed, mohamed / SEED_
 npm run dev               # app on http://localhost:5173, phones on the same Wi-Fi: http://<mac-ip>:5173
 ```
 
-Log in as `owner`, `ahmed` or `mohamed` with `SEED_PASSWORD`. Employees' passwords are reset by the owner on the employees page; the owner's own password with `npm run user:reset-password -- owner` on the server.
+Log in as `owner`, `ahmed` or `mohamed` with `SEED_PASSWORD`. The owner sets employees' passwords on the employees page and changes their own there too ("حسابي", needs the current password). A forgotten owner password: see below.
 
 | Command | What it does |
 |---|---|
@@ -30,6 +30,16 @@ Log in as `owner`, `ahmed` or `mohamed` with `SEED_PASSWORD`. Employees' passwor
 | `npm run db:generate` | New migration after changing `src/server/db/schema.ts` |
 | `npm run build` / `npm start` | Production build / serve it on `PORT` |
 | `npm run user:reset-password -- <username>` | Set a new password on the server (for the owner's own forgotten password; asks for it twice, hidden). Logs that account out everywhere |
+
+## If the owner forgets their password
+
+There is no "forgot password" link in the app (owner decision, 2026-12-26): only someone with access to the server can reset it.
+
+1. Open a terminal on the server, in the app's folder.
+2. Run `npm run user:reset-password -- owner`. It asks for the new password twice without showing it (at least 8 characters).
+3. Every device logged in as the owner is logged out. Give the owner the new password; they can change it again in the app (الموظفين → حسابي).
+
+At go-live this section gets the exact command for the server (e.g. run inside the app's container).
 
 ## Scanning with a phone's camera (dev)
 
