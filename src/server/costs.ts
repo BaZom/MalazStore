@@ -22,6 +22,8 @@ export const COST_FIELDS = [
   'balance',
   'overdue',
   'payments',
+  // block 05: returns (unitCost on return lines and returnable sale lines is listed above)
+  'damagedCost',
 ] as const;
 type CostField = (typeof COST_FIELDS)[number];
 

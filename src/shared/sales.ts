@@ -63,7 +63,7 @@ export type DrawerNumbers = {
   openingFloat: number | null; // null: no close yet, the first close asks for it (decision 1)
   cashSales: number;
   saleCount: number;
-  cashRefunds: number; // 0 until returns (block 05)
+  cashRefunds: number; // refunds paid from the drawer that day (block 05)
   cashOut: number; // paid from the drawer that day: purchases (what was paid then, cancelled ones too) + supplier payments
   expected: number | null; // opening float + sales − refunds − out; null while the opening float is unknown
 };

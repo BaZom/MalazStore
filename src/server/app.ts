@@ -10,6 +10,7 @@ import { purchaseRoutes } from './purchases.ts';
 import { homeRoutes } from './home.ts';
 import { saleRoutes } from './sales.ts';
 import { dailyCloseRoutes } from './daily-close.ts';
+import { returnRoutes } from './returns.ts';
 
 // The only API routes that work without logging in.
 const PUBLIC = new Set(['/api/health', '/api/login', '/api/logout']);
@@ -35,6 +36,7 @@ export function createApp(db: Db, options: { serveClient?: boolean } = {}) {
   app.route('/api/suppliers', supplierRoutes(db));
   app.route('/api/purchases', purchaseRoutes(db));
   app.route('/api/sales', saleRoutes(db));
+  app.route('/api/returns', returnRoutes(db));
   app.route('/api/daily-close', dailyCloseRoutes(db));
   app.route('/api/home', homeRoutes(db));
 

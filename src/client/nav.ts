@@ -97,16 +97,21 @@ export function receiptRoute(path: string): string | null {
   return /^\/sales\/([0-9a-f-]{36})\/receipt$/i.exec(path)?.[1] ?? null;
 }
 
+/** A new return (block 05, mockups/return.html), optionally ?sale=<id>. Needs the net: not in App's worksOffline. */
+export const RETURN_PATH = '/returns/new';
+
 /** The menu entry that is lit: product screens and scanning belong to "المنتجات", saved purchases to "شراء", saved sales to "بيع" (as in the mockups). */
 export function navPath(path: string): string {
   if (path === '/scan' || path.startsWith('/products/')) return '/products';
   if (path.startsWith('/purchases/')) return '/purchase';
   if (path.startsWith('/sales/')) return '/sell';
+  if (path === RETURN_PATH) return '/history'; // mockups/return.html: data-nav="history"
   return path;
 }
 
 /** Where the topbar's back arrow goes (mockups: data-back), or null for top-level screens. */
 export function backPath(path: string): string | null {
+  if (path === RETURN_PATH) return '/history';
   if (path === '/scan' || path === '/products/new' || path === '/products/stickers') return '/products';
   const r = productRoute(path);
   if (!r || r.kind === 'new' || r.kind === 'stickers') return null;

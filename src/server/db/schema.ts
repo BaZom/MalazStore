@@ -234,6 +234,48 @@ export const saleLines = pgTable(
   ],
 );
 
+// Block 05: returns, always from the original sale (BUILD_PLAN.md §2 "Return"; block 05 decisions 1–12). The id is
+// made on the device (the same id twice = saved once); the time is the server's (returns need the net), and the
+// return counts on its own Cairo day (decision 8). The refund is exactly what was paid (decision 4): Σ lines.
+// Resellable pieces go back into stock with a `return` movement at the sale line's cost (decision 3); damaged ones
+// don't, and their cost is a separate "بضاعة تالفة" loss (decision 5: return_lines with resellable = false × unit_cost).
+export const returns = pgTable(
+  'returns',
+  {
+    id: uuid().primaryKey(), // made on the device
+    number: serial().notNull().unique(), // R-0001 (numbers may skip)
+    saleId: uuid().notNull().references(() => sales.id),
+    reason: text().notNull(),
+    note: text(),
+    total: integer().notNull(), // the refund: Σ return_lines.refund
+    // Decisions 6–7: from the drawer counts in the return day's close; "outside" doesn't touch the drawer. A day
+    // already closed takes "outside" only (checked in code).
+    refundFrom: paidFrom().notNull(),
+    createdBy: uuid().notNull().references(() => users.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('returns_total_check', sql`${t.total} >= 0`), index('returns_sale_idx').on(t.saleId), index('returns_created_at_idx').on(t.createdAt)],
+);
+
+export const returnLines = pgTable(
+  'return_lines',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    returnId: uuid().notNull().references(() => returns.id),
+    saleLineId: uuid().notNull().references(() => saleLines.id), // Σ qty over all returns ≤ the sale line's qty (checked in code, rows locked)
+    qty: integer().notNull(),
+    resellable: boolean().notNull(), // false = damaged: no stock back, its cost is a loss
+    refund: integer().notNull(), // qty × the sale line's unit price
+    unitCost: integer().notNull(), // copied from the sale line
+  },
+  (t) => [
+    check('return_lines_qty_check', sql`${t.qty} > 0`),
+    check('return_lines_refund_check', sql`${t.refund} >= 0`),
+    unique('return_lines_return_sale_line_unique').on(t.returnId, t.saleLineId), // one condition per product per return
+    index('return_lines_sale_line_idx').on(t.saleLineId),
+  ],
+);
+
 export const dailyCloses = pgTable(
   'daily_closes',
   {

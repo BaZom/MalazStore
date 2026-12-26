@@ -1,9 +1,9 @@
 // Reading the stock and cost ledgers (block 03): where each product's cost came from and its stock
-// movements (block 04: sales show their S-number and sale time). Writing happens in purchases.ts and sales.ts. Rows from the removed opening-stock screen (owner review
+// movements (block 04: sales show their S-number and sale time; block 05: returns their R-number). Writing happens in purchases.ts and sales.ts. Rows from the removed opening-stock screen (owner review
 // 2026-12-23) are still read and shown as "رصيد افتتاحي".
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { priceHistory, purchaseLines, purchases, saleLines, sales, stockMovements, suppliers, users } from './db/schema.ts';
+import { priceHistory, purchaseLines, purchases, returnLines, returns, saleLines, sales, stockMovements, suppliers, users } from './db/schema.ts';
 import type { ProductMovement, SupplierPrice } from '../shared/purchasing.ts';
 import type { Tx } from './body.ts';
 
@@ -93,6 +93,8 @@ export async function productMovements(db: Db, productId: string, limit = 8): Pr
       saleId: sales.id,
       saleNumber: sales.number,
       soldAt: sales.createdAt,
+      returnId: returns.id,
+      returnNumber: returns.number,
     })
     .from(stockMovements)
     .innerJoin(users, eq(users.id, stockMovements.createdBy))
@@ -100,6 +102,8 @@ export async function productMovements(db: Db, productId: string, limit = 8): Pr
     .leftJoin(purchases, eq(purchases.id, purchaseLines.purchaseId))
     .leftJoin(saleLines, eq(saleLines.id, stockMovements.sourceId))
     .leftJoin(sales, eq(sales.id, saleLines.saleId))
+    .leftJoin(returnLines, eq(returnLines.id, stockMovements.sourceId))
+    .leftJoin(returns, eq(returns.id, returnLines.returnId))
     .where(eq(stockMovements.productId, productId))
     .orderBy(desc(stockMovements.createdAt), desc(stockMovements.qtyDelta))
     .limit(limit);
@@ -114,6 +118,8 @@ export async function productMovements(db: Db, productId: string, limit = 8): Pr
     purchaseNumber: r.purchaseNumber,
     saleId: r.saleId,
     saleNumber: r.saleNumber,
+    returnId: r.returnId,
+    returnNumber: r.returnNumber,
     byName: r.byName,
   }));
 }

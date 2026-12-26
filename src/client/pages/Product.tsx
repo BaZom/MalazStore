@@ -9,6 +9,7 @@ import { can, type Me } from '../../shared/permissions.ts';
 import { pieces } from '../../shared/plural.ts';
 import { thumbText, type PriceChange, type Product } from '../../shared/products.ts';
 import { purchaseNumber, saleNumber } from '../../shared/stock.ts';
+import { returnNumber } from '../../shared/returns.ts';
 import type { ProductMovement, SupplierPrice } from '../../shared/purchasing.ts';
 import { api, isOffline } from '../api.ts';
 import { getStatus, readCatalog, readOutbox } from '../device.ts';
@@ -197,9 +198,10 @@ function Movements({ me, product, movements }: { me: Me; product: Product; movem
         <div className="timeline">
           {movements.map((m) => {
             const look = MOVEMENT[m.kind];
-            const number = m.purchaseNumber !== null ? purchaseNumber(m.purchaseNumber) : m.saleNumber !== null ? saleNumber(m.saleNumber) : null;
+            const number =
+              m.purchaseNumber !== null ? purchaseNumber(m.purchaseNumber) : m.saleNumber !== null ? saleNumber(m.saleNumber) : m.returnNumber !== null ? returnNumber(m.returnNumber) : null;
             const href = m.purchaseId ? `/purchases/${m.purchaseId}` : `/sales/${m.saleId}`;
-            const mayOpen = me.role === 'owner';
+            const mayOpen = me.role === 'owner' && m.returnId === null; // a return has no page of its own yet
             return (
               <div className="tl-item" key={m.id}>
                 <span className={`tl-dot ${look.dot}`}><Icon name={look.icon} size={18} /></span>

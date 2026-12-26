@@ -4,18 +4,21 @@
 // Block 04b: a sale still on the device (outbox) is shown from what was kept: no S-number until it is sent, the
 // prices as sold, a refused one in red with the server's message. Once sent, the server's view replaces it.
 // Receipts (owner, 2026-12-26): a button opens the printable receipt (never printed automatically).
+// Block 05: "مرتجع" opens the return screen for this sale (users with "يسجّل مرتجع"; not for a sale still on the device).
 import { useEffect, useState } from 'react';
 import { formatAmount, formatMoney } from '../../shared/money.ts';
+import { can, type Me } from '../../shared/permissions.ts';
 import { thumbText } from '../../shared/products.ts';
 import { saleNumber } from '../../shared/stock.ts';
 import type { SaleView } from '../../shared/sales.ts';
 import { api, isOffline } from '../api.ts';
 import { readCatalog, readOutbox, readQueued, useStatus } from '../device.ts';
 import { Icon } from '../Icon.tsx';
+import { RETURN_PATH } from '../nav.ts';
 import { recordTotal, stockWithPending, type OutboxRecord } from '../offline.ts';
 import { count, errorText, NoticeBox, StockBadge, timeWhen } from '../ui.tsx';
 
-export function SaleDone({ id }: { id: string }) {
+export function SaleDone({ me, id }: { me: Me; id: string }) {
   const [sale, setSale] = useState<SaleView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const fresh = new URLSearchParams(window.location.search).has('done');
@@ -90,7 +93,10 @@ export function SaleDone({ id }: { id: string }) {
         <div className="kv total"><span className="k">الإجمالي</span><span className="v">{formatMoney(sale.total)}</span></div>
       </section>
 
-      <a className="btn btn-outline btn-lg" href={receiptPath(sale.id, fresh)}><Icon name="file" />اطبع الإيصال</a>
+      <div className={can(me, 'return') ? 'grid g2' : undefined}>
+        <a className="btn btn-outline btn-lg btn-block" href={receiptPath(sale.id, fresh)}><Icon name="file" />اطبع الإيصال</a>
+        {can(me, 'return') && <a className="btn btn-outline btn-lg btn-block" href={`${RETURN_PATH}?sale=${sale.id}`}><Icon name="ret" />مرتجع</a>}
+      </div>
       <div className="grid g2">
         <a className="btn btn-primary btn-lg" href="/sell"><Icon name="cart" />بيعة جديدة</a>
         <a className="btn btn-outline btn-lg" href="/">الرئيسية</a>

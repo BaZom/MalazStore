@@ -76,6 +76,8 @@ export type ProductMovement = {
   purchaseNumber: number | null;
   saleId: string | null; // block 04
   saleNumber: number | null;
+  returnId: string | null; // block 05: a return's movement (resellable pieces back on the shelf)
+  returnNumber: number | null;
   byName: string;
 };
 

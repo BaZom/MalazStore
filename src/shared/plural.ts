@@ -119,3 +119,17 @@ export function waitingSales(n: number): string {
       return `${n} بيعة مستنية`;
   }
 }
+
+/** Number of days: يوم واحد، يومين، 3 أيام، 11 يوم. */
+export function days(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'يوم واحد';
+    case 'two':
+      return 'يومين';
+    case 'few':
+      return `${n} أيام`;
+    default:
+      return `${n} يوم`;
+  }
+}
