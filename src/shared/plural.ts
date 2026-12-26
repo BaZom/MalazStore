@@ -161,3 +161,31 @@ export function operationCount(n: number): string {
       return `${n} عملية`;
   }
 }
+
+/** Hours: ساعة واحدة، ساعتين، 3 ساعات، 11 ساعة. */
+export function hours(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'ساعة واحدة';
+    case 'two':
+      return 'ساعتين';
+    case 'few':
+      return `${n} ساعات`;
+    default:
+      return `${n} ساعة`;
+  }
+}
+
+/** Parked sales on the device: بيعة واحدة مركونة، بيعتين مركونين، 3 بيعات مركونة، 11 بيعة مركونة. */
+export function parkedSales(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'بيعة واحدة مركونة';
+    case 'two':
+      return 'بيعتين مركونين';
+    case 'few':
+      return `${n} بيعات مركونة`;
+    default:
+      return `${n} بيعة مركونة`;
+  }
+}

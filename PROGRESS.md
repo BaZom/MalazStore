@@ -20,6 +20,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - 2026-12-26 — Block 05 part A, returns (branch `feature/block-05-inventory`), **waiting for owner review**: migration 0007 (`returns` with `refund_from` (the `paid_from` enum) + `total` + `note`, `return_lines`); return screen `/returns/new` (mockups/return.html): find the sale by scanning the receipt's Code 128, typing the S-number, or a product's recent sales; pieces per line with steppers (never more than is left), resellable / damaged per line, reason (+ "سبب تاني"), refund = price paid; money from the drawer, "الفلوس طلعت منين؟" when the drawer holds less, "من برا الدرج" only when today is closed; 14-day warning; done view with R-number, "بيعة جديدة" for an exchange; "مرتجع" button on the sale page and on the history placeholder. Server: repeat-safe `POST /api/returns`, sale lines locked against over-returning, resellable pieces back into stock and the average cost at the sale line's cost, damaged = no movement (loss = `damagedCost`, owner only); drawer refunds lower that day's expected cash and count as a day that moved cash; R-numbers in the product's movements. 83 tests pass.
 - 2026-12-26 — Block 05 part B, stock count + operations log + owner alerts (branch `feature/block-05-inventory`), **waiting for owner review**: migration 0008 (`count_status` draft / confirmed / cancelled, `stock_counts` with a version, `stock_count_lines` with the system number when counted + who / when, `alert_reviews` keyed by alert kind + source). Count page `/stock-count` (mockups/stock-count.html: every product with its system number, search / scan, counted number saved per product, reason per difference, summary), review `/stock-count/review` (mockups/stock-count-review.html; owner confirms or cancels; late offline sales warned), a saved count `/stock-count/<id>`; operations log `/history` (mockups/history.html: sales, purchases with cancelled marked, returns, confirmed counts; search by number or product, person / supplier (owner), month, type chips, 30 per page; employees: their own, no costs); owner alerts `/alerts` (mockups/alerts.html: 8 kinds, "تمام، شفته" / "شفت الكل", archive tab); owner home: returns in the last operations, "كل العمليات", "محتاج انتباهك" (today not closed, unseen alerts, low stock); product page: count adjustments as "تعديل جرد C-…". 90 tests pass.
   Built: `src/server/stock-counts.ts`, `history.ts`, `alerts.ts`; `src/shared/stock-counts.ts`, `history.ts`, `alerts.ts`; `src/client/pages/StockCount.tsx`, `History.tsx`, `Alerts.tsx`; gate test `tests/inventory.test.ts` (C-0001: Ugreen 45 counted 44 → one adjustment −1 at 120, stock 44, average cost 120, loss 120).
+- 2026-12-26 — Parked sales on the sell page (branch `feature/block-05-inventory`), **waiting for owner review**: "ركّن البيعة" under the cart (optional name) parks the cart on this device and starts a blank one; "بيعات مركونة" at the top of the page with "من 10 دقايق · 3 قطع · 1,380 ج.م.", "كمّل" (a cart with lines is parked first, with a notice) and "امسح" (confirm). Nothing is held from stock. Kept in localStorage `malaz-draft:parked-sales:<userId>` (`src/client/parked.ts`); older than today (Cairo) deleted when the page opens; logout asks first when there are any. `tests/parked.test.ts` (label, Cairo day, plurals).
 
 ## Next
 - Block 00 reviewed and pushed by the owner (2026-12-22); PR to merge.
@@ -398,6 +399,23 @@ Assumed: one condition per product per return; reason required for count differe
 
 ## Menu groups (owner asked 2026-12-26: "cluster the menu"; groups chosen by Claude — confirm)
 - Home on top, then **البيع والدرج** (بيع، قفل اليوم) · **البضاعة** (المنتجات، شراء، المورّدين، الجرد) · **المتابعة** (التنبيهات، سجل العمليات، التقارير، تصدير التقرير on the phone) · **الإدارة** (الموظفين). Same groups on the PC side menu and the phone's "المزيد" page (`GROUPS` in `src/client/nav.ts`); empty groups are hidden, so an employee sees only theirs. The bottom bar is unchanged.
+
+## Parked sales (owner, 2026-12-26)
+- A customer still deciding: the seller parks the cart, serves the next customer, then picks it up again ("كمّل").
+- Label: automatic ("من 10 دقايق · 3 قطع · 1,380 ج.م.") plus an optional short name typed when parking.
+- Nothing is held: a parked sale is only a note on this device for this user; stock changes only when the sale is saved (the usual past-stock warning when it is finished).
+- Logout: with parked sales, ask first ("عندك بيعتين مركونين، هيتمسحوا لو خرجت. تخرج؟"); on yes they are deleted with the other drafts.
+- Parked sales from before today (Cairo day) are deleted the next time the sell page opens.
+
+## Parked sales: decisions I made — please confirm
+1. Where: "بيعات مركونة" at the top of the sell page (above the search), newest first; "ركّن البيعة" under the cart, opening a small form (name up to 40 letters, "ركّن" / "إلغاء"). No name → "زبون من غير اسم".
+2. A resumed cart keeps its name: it shows beside "في السلة", fills the name field if parked again, and goes with it when it is parked automatically. Its "من … دقايق" restarts from the new park.
+3. The logout question counts today's parked sales only (older ones would be deleted anyway); it comes before the existing "unsent sales" question.
+4. Parking closes the "منتج جديد" form (what was typed there stays as its own draft).
+5. Device storage full while parking or resuming: nothing changes, the cart stays, and a message says so.
+6. The label counts the typed prices and only products still on the device copy (deleted ones are dropped on resume, as the cart already does).
+7. Old ones are also cleaned when coming back to the page (another tab / app), not only on opening it.
+8. The same parked sale resumed in two tabs keeps one sale id, so the server saves it once.
 
 ## Order and stickers (owner, 2026-12-26)
 - Blocks 05 (history, returns, stock count, alerts) and 06 (reports) come **before go-live**; BUILD_PLAN §3 updated.

@@ -4,7 +4,7 @@
 // across tabs + a flag in this tab); one sale at a time, oldest first; the server saves each sale id once, so a
 // sale sent twice (a timeout after the server saved it, two tabs) is still saved once.
 import type { Employee, Me } from '../shared/permissions.ts';
-import { salesCount } from '../shared/plural.ts';
+import { parkedSales, salesCount } from '../shared/plural.ts';
 import type { SaleSaved } from '../shared/sales.ts';
 import type { Product } from '../shared/products.ts';
 import { api, ApiError, isOffline } from './api.ts';
@@ -25,6 +25,7 @@ import {
   updateQueued,
 } from './device.ts';
 import { clearDrafts } from './draft.ts';
+import { parkedToday } from './parked.ts';
 import { toSend, whatNext, type OutboxRecord } from './offline.ts';
 
 const TIMEOUT_MS = 10_000; // a sale or a check that takes longer counts as offline
@@ -206,9 +207,12 @@ export async function finishPendingLogout(): Promise<boolean> {
 /**
  * Logout (decision 12): online, this user's unsent sales are sent first; any left stay on the device for their
  * next login (after a confirm). Forgets this user's forms and the session snapshot. If the server can't be told,
- * the next online start tells it.
+ * the next online start tells it. Parked sales (device only) are deleted with the forms, after a confirm (owner
+ * 2026-12-26). Only the two logout buttons call this.
  */
 export async function logout(me: Me) {
+  const parked = parkedToday(me.id);
+  if (parked > 0 && !window.confirm(`عندك ${parkedSales(parked)}، ${parked === 1 ? 'هتتمسح' : 'هيتمسحوا'} لو خرجت. تخرج؟`)) return;
   if (getStatus().online) await syncNow();
   const left = readOutbox().filter((r) => r.userId === me.id).length;
   if (left > 0 && !window.confirm(`عندك ${salesCount(left)} لسه متبعتتش. هتفضل على الجهاز وتتبعت لما تدخل تاني. تخرج؟`)) return;

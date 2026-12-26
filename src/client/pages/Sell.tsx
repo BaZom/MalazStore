@@ -9,27 +9,32 @@
 // Block 04b: offline (known, or the request gets no answer in 10 seconds) the sale is kept on the device (outbox)
 // and sent by sync.ts when the net is back; the products come from the device copy, stock minus this device's
 // unsent sales. "منتج جديد" needs the net.
+// Parked sales (owner 2026-12-26, parked.ts): "ركّن البيعة" puts the cart aside on this device (optional name) and
+// starts a blank one; "كمّل" brings it back with its sale id and typed prices. Nothing is held from stock.
 import { useEffect, useRef, useState } from 'react';
 import { formatAmount, formatMoney, parsePounds } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
-import { pieces, productCount } from '../../shared/plural.ts';
+import { pieces, productCount, salesCount } from '../../shared/plural.ts';
 import { thumbText, type Product } from '../../shared/products.ts';
 import { MAX_QTY } from '../../shared/stock.ts';
 import type { SaleSaved } from '../../shared/sales.ts';
 import { api, isOffline } from '../api.ts';
 import { applyStock, getStatus, NO_COPY, queueSale, readCatalog, readOutbox, saveCatalog, StorageFullError, useStatus } from '../device.ts';
 import { draftKey, useDraft } from '../draft.ts';
+import { NAME_MAX, parkedLabel, readParked, saveParked, todaysOnly, type ParkedSale, type SaleDraft } from '../parked.ts';
 import { stockWithPending, type OutboxBody, type OutboxRecord } from '../offline.ts';
 import { syncNow } from '../sync.ts';
 import { Icon } from '../Icon.tsx';
 import { navigate } from '../nav.ts';
-import { count, errorText, newId, NoticeBox, StockBadge, type Notice } from '../ui.tsx';
+import { count, errorText, newId, NoticeBox, StockBadge, useLoadOnReturn, type Notice } from '../ui.tsx';
 import { NewProductForm, ProductPicker } from './InlineForms.tsx';
 
-type Line = { id: string; productId: string; qty: string; price: string };
+type Line = SaleDraft['lines'][number];
 
-/** The cart as kept on the device. `cash` is used once typed or picked; until then it follows the total. */
-type Draft = { id: string; lines: Line[]; cash: string; cashTouched: boolean; newProduct: boolean };
+/** The cart as kept on the device; `name` is the parked name it came back with (kept if parked again). */
+type Draft = SaleDraft & { name?: string };
+
+const FULL = 'مساحة التخزين على الجهاز ده مليانة، فالبيعة ماتركنتش. السلة لسه موجودة.';
 
 const blankDraft = (): Draft => ({ id: newId(), lines: [], cash: '', cashTouched: false, newProduct: false });
 
@@ -57,6 +62,32 @@ export function Sell({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const { online } = useStatus(); // also re-renders when the outbox changes (stock minus unsent sales)
+  const [parked, setParked] = useState<ParkedSale[]>([]);
+  const [parkOpen, setParkOpen] = useState(false);
+  const [parkName, setParkName] = useState('');
+  const [parkNotice, setParkNotice] = useState<Notice>(null);
+  const [, setTick] = useState(0);
+
+  // Opening the page (and coming back to it): parked sales from before today (Cairo) are deleted.
+  useLoadOnReturn(() => {
+    const all = readParked(me.id);
+    const kept = todaysOnly(all);
+    if (kept.length !== all.length) {
+      try {
+        saveParked(me.id, kept);
+      } catch {
+        // storage blocked: they are hidden anyway
+      }
+    }
+    setParked(kept);
+  });
+
+  // "من 10 دقايق" keeps up while the list is on screen.
+  useEffect(() => {
+    if (parked.length === 0) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => window.clearInterval(t);
+  }, [parked.length]);
 
   useEffect(() => {
     function show(list: Product[]) {
@@ -85,6 +116,7 @@ export function Sell({ me }: { me: Me }) {
   /** Decision 4: the same product picked again adds 1 to its line; from "بيع" on a product page it is only shown. */
   function addLine(product: Product, addOne = true) {
     setNotice(null);
+    setParkNotice(null);
     setDraft((d) => {
       if (!d.lines.some((l) => l.productId === product.id)) {
         return { ...d, lines: [...d.lines, { id: newId(), productId: product.id, qty: '1', price: poundsText(product.defaultPrice) }] };
@@ -112,6 +144,58 @@ export function Sell({ me }: { me: Me }) {
     clearDraft();
     setNotice(null);
     setPrefill(undefined);
+  }
+
+  /** The current cart as a parked entry (the new-product form is not kept open). */
+  const asParked = (name: string): ParkedSale => {
+    const { name: _old, ...rest } = draft;
+    return { draft: { ...rest, newProduct: false }, name: name.trim().slice(0, NAME_MAX), parkedAt: new Date().toISOString() };
+  };
+
+  /** Writes the list first: if the device refuses, nothing changes and the cart stays. */
+  function storeParked(list: ParkedSale[]): boolean {
+    try {
+      saveParked(me.id, list);
+    } catch {
+      setParkNotice({ kind: 'bad', text: FULL });
+      return false;
+    }
+    setParked(list);
+    return true;
+  }
+
+  function openPark() {
+    setParkName(draft.name ?? '');
+    setParkOpen(true);
+    setParkNotice(null);
+  }
+
+  function park() {
+    if (!storeParked([asParked(parkName), ...todaysOnly(readParked(me.id))])) return;
+    clearDraft();
+    setPrefill(undefined);
+    setNotice(null);
+    setParkOpen(false);
+    setParkName('');
+    setParkNotice({ kind: 'ok', text: 'البيعة اتركنت. لما الزبون يرجع، دوس «كمّل».' });
+  }
+
+  /** A cart with lines is parked first so nothing is lost. */
+  function resume(p: ParkedSale) {
+    const autoPark = draft.lines.length > 0;
+    const rest = todaysOnly(readParked(me.id)).filter((x) => x.draft.id !== p.draft.id);
+    if (!storeParked(autoPark ? [asParked(draft.name ?? ''), ...rest] : rest)) return;
+    setDraft({ ...p.draft, newProduct: false, ...(p.name ? { name: p.name } : {}) });
+    setPrefill(undefined);
+    setNotice(null);
+    setParkOpen(false);
+    setParkNotice(autoPark ? { kind: 'ok', text: 'البيعة اللي كانت مفتوحة اتركنت هنا عشان متضيعش.' } : null);
+  }
+
+  function dropParked(p: ParkedSale) {
+    if (!window.confirm(p.name ? `تمسح البيعة المركونة «${p.name}»؟` : 'تمسح البيعة المركونة دي؟')) return;
+    storeParked(todaysOnly(readParked(me.id)).filter((x) => x.draft.id !== p.draft.id));
+    setParkNotice(null);
   }
 
   if (loadError) return <NoticeBox notice={{ kind: 'bad', text: loadError }} />;
@@ -201,6 +285,32 @@ export function Sell({ me }: { me: Me }) {
       </div>
       <div className="split">
         <div className="stack">
+          {(parked.length > 0 || parkNotice) && (
+            <section className="stack tight" aria-live="polite">
+              <div className="section-title">
+                <h2>بيعات مركونة</h2>
+                <span className="small muted">{parked.length ? salesCount(parked.length) : ''}</span>
+              </div>
+              <NoticeBox notice={parkNotice} />
+              {parked.map((p) => (
+                <div className="prow parked" key={p.draft.id}>
+                  <span className="thumb"><Icon name="cart" size={20} /></span>
+                  <span className="info">
+                    <span className="name">{p.name || 'زبون من غير اسم'}</span>
+                    <br />
+                    <span className="meta">{parkedLabel(p, (id) => byId.has(id))}</span>
+                  </span>
+                  <span className="acts">
+                    <button className="btn btn-primary btn-sm" type="button" disabled={busy} onClick={() => resume(p)}>كمّل</button>
+                    <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={() => dropParked(p)} aria-label={`امسح البيعة المركونة ${p.name}`.trim()}>
+                      <Icon name="x" size={18} />
+                      امسح
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </section>
+          )}
           <ProductPicker
             products={shown}
             onPick={(p) => addLine(p)}
@@ -223,7 +333,7 @@ export function Sell({ me }: { me: Me }) {
           )}
           <div className="section-title">
             <h2>في السلة</h2>
-            <span className="small muted">{lines.length ? productCount(lines.length) : ''}</span>
+            <span className="small muted">{[draft.name, lines.length ? productCount(lines.length) : ''].filter(Boolean).join(' · ')}</span>
           </div>
           <section className="stack tight" aria-live="polite">
             {lines.length === 0 && <div className="empty">السلة فاضية. دوّر على منتج أو امسح الباركود.</div>}
@@ -231,6 +341,32 @@ export function Sell({ me }: { me: Me }) {
               <CartLine key={l.productId} line={l} product={l.product} lineTotal={totals[i]!} onChange={(c) => update(l.productId, c)} onRemove={() => remove(l.productId)} />
             ))}
           </section>
+          {lines.length > 0 && !parkOpen && (
+            <button className="btn btn-outline btn-block" type="button" disabled={busy} onClick={openPark}>
+              <Icon name="clipboard" />
+              ركّن البيعة
+            </button>
+          )}
+          {lines.length > 0 && parkOpen && (
+            <form
+              className="card stack tight"
+              onSubmit={(e) => {
+                e.preventDefault();
+                park();
+              }}
+            >
+              <h2>ركّن البيعة</h2>
+              <p className="small muted">الزبون لسه بيفكّر؟ السلة هتتشال على جنب على الجهاز ده وتكمّلها بعدين. مفيش حاجة بتتحجز من المخزون.</p>
+              <div className="field">
+                <label htmlFor="park-name">اسم يفكّرك بالزبون (لو حابب)</label>
+                <input className="input" id="park-name" maxLength={NAME_MAX} autoFocus placeholder="مثلاً: الراجل أبو قميص أزرق" value={parkName} onChange={(e) => setParkName(e.target.value)} />
+              </div>
+              <div className="row" style={{ gap: 8 }}>
+                <button className="btn btn-primary" type="submit" disabled={busy}>ركّن</button>
+                <button className="btn btn-ghost" type="button" onClick={() => setParkOpen(false)}>إلغاء</button>
+              </div>
+            </form>
+          )}
         </div>
 
         <aside className="stack">
