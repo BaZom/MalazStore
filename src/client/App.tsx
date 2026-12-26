@@ -156,16 +156,17 @@ function Shell({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
           <span className="logo-bubble">ملاذ</span>
           <span className="t"><b>ملاذ ستور</b><small>MALAZ STORE</small></span>
         </a>
-        {sideNav(me).map((s, i) =>
-          s === 'sep' ? (
-            <div key={`sep-${i}`} className="side-sep" />
-          ) : (
-            <a key={s.path} className={`side-link${s.path === lit ? ' on' : ''}`} href={s.path} aria-current={s.path === path ? 'page' : undefined}>
-              <Icon name={s.icon} />
-              <span>{s.label}</span>
-            </a>
-          ),
-        )}
+        {sideNav(me).map((g) => (
+          <div key={g.label ?? 'top'} className="side-group" role="group" aria-label={g.label ?? undefined}>
+            {g.label && <div className="side-label">{g.label}</div>}
+            {g.items.map((s) => (
+              <a key={s.path} className={`side-link${s.path === lit ? ' on' : ''}`} href={s.path} aria-current={s.path === path ? 'page' : undefined}>
+                <Icon name={s.icon} />
+                <span>{s.label}</span>
+              </a>
+            ))}
+          </div>
+        ))}
         <div className="side-user">
           <span className="avatar">{initials(me.displayName)}</span>
           <span>{me.displayName}<small>{role}</small></span>

@@ -30,16 +30,24 @@ export function screen(path: string, me: Me): Screen | undefined {
 
 const list = (me: Me, paths: (string | false)[]) => paths.filter((p): p is string => !!p).map((p) => screen(p, me)!);
 
-/** Side menu (PC). 'sep' draws a divider. */
-export function sideNav(me: Me): (Screen | 'sep')[] {
-  if (me.role === 'owner') {
-    return [
-      ...list(me, ['/', '/sell', '/purchase', '/products', '/suppliers', '/history', '/stock-count', '/alerts']),
-      'sep',
-      ...list(me, ['/reports', '/daily-close', '/employees']),
-    ];
-  }
-  return list(me, [
+/**
+ * Menu groups (owner, 2026-12-26: "cluster the menu"), shared by the PC side menu and the phone's "more" page.
+ * Home stays on top without a heading; a group with nothing this user may open is left out.
+ */
+const GROUPS: { label: string | null; paths: string[] }[] = [
+  { label: null, paths: ['/'] },
+  { label: 'البيع والدرج', paths: ['/sell', '/daily-close'] },
+  { label: 'البضاعة', paths: ['/products', '/purchase', '/suppliers', '/stock-count'] },
+  { label: 'المتابعة', paths: ['/alerts', '/history', '/reports', '/export'] },
+  { label: 'الإدارة', paths: ['/employees'] },
+];
+
+export type NavGroup = { label: string | null; items: Screen[] };
+
+/** What this user's side menu holds (export is reached from the reports; on the phone it's a tile on "more"). */
+function sidePaths(me: Me): string[] {
+  if (me.role === 'owner') return GROUPS.flatMap((g) => g.paths).filter((p) => p !== '/export');
+  return [
     '/',
     can(me, 'sell') && '/sell',
     '/products',
@@ -47,7 +55,15 @@ export function sideNav(me: Me): (Screen | 'sep')[] {
     can(me, 'stockCount') && '/stock-count',
     '/history',
     can(me, 'dailyClose') && '/daily-close',
-  ]);
+  ].filter((p): p is string => !!p);
+}
+
+const grouped = (me: Me, paths: string[]): NavGroup[] =>
+  GROUPS.map((g) => ({ label: g.label, items: list(me, g.paths.filter((p) => paths.includes(p))) })).filter((g) => g.items.length > 0);
+
+/** Side menu (PC), in groups. */
+export function sideNav(me: Me): NavGroup[] {
+  return grouped(me, sidePaths(me));
 }
 
 /** Bottom bar (phone). */
@@ -56,19 +72,17 @@ export function bottomNav(me: Me): Screen[] {
   return list(me, ['/', '/products', can(me, 'sell') && '/sell', '/history', can(me, 'dailyClose') && '/daily-close']);
 }
 
-/** Tiles on the "more" page: the rest of the side menu that isn't on the bottom bar. */
-export function moreTiles(me: Me): Screen[] {
-  if (me.role === 'owner') {
-    return list(me, ['/purchase', '/suppliers', '/history', '/stock-count', '/alerts', '/daily-close', '/employees', '/export']);
-  }
+/** The "more" page: the rest of the menu that isn't on the bottom bar (plus export for the owner), in the same groups. */
+export function moreGroups(me: Me): NavGroup[] {
   const bottom = bottomNav(me).map((s) => s.path);
-  return sideNav(me).filter((s): s is Screen => s !== 'sep' && !bottom.includes(s.path));
+  const paths = [...sidePaths(me), ...(me.role === 'owner' ? ['/export'] : [])].filter((p) => !bottom.includes(p));
+  return grouped(me, paths);
 }
 
 /** Whether this user may open the screen. Employees get their menu, scanning and "more"; the rest is the owner's. */
 export function mayOpen(path: string, me: Me): boolean {
   if (me.role === 'owner') return true;
-  return path === '/scan' || path === '/more' || sideNav(me).some((s) => s !== 'sep' && s.path === path);
+  return path === '/scan' || path === '/more' || sidePaths(me).includes(path);
 }
 
 /** Product screens under /products: new, barcode stickers, a product, its edit form, its price history. */

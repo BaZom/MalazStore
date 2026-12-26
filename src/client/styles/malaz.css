@@ -60,14 +60,16 @@ body.offline .only-online{display:none!important}
 
 @media (min-width:900px){
   .sidebar{display:flex;flex-direction:column;gap:4px;width:252px;flex:none;background:var(--aub);color:#fff;padding:22px 14px;position:sticky;top:0;height:100vh;overflow-y:auto}
-  .sidebar .side-brand{display:flex;align-items:center;gap:10px;padding:4px 8px 22px;color:#fff;text-decoration:none}
+  .sidebar .side-brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;color:#fff;text-decoration:none}
   .sidebar .side-brand .t{display:flex;flex-direction:column;line-height:1.2}
   .sidebar .side-brand .t small{color:var(--sun);font-size:11px;letter-spacing:.2em;direction:ltr;text-align:end}
-  .side-link{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;color:#F3E6EE;text-decoration:none;font-weight:500;font-size:15px;min-height:44px}
+  .side-link{display:flex;align-items:center;gap:12px;padding:8px 14px;border-radius:14px;color:#F3E6EE;text-decoration:none;font-weight:500;font-size:15px;min-height:40px}
   .side-link:hover{background:rgba(255,255,255,.08)}
   .side-link.on{background:var(--tomato);color:#fff}
   .side-link .count{margin-inline-start:auto;background:var(--sun);color:var(--aub);font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px}
-  .side-sep{height:1px;background:rgba(255,255,255,.1);margin:10px 8px}
+  .side-group{display:flex;flex-direction:column;gap:2px}
+  .side-group+.side-group{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.1)}
+  .side-label{font-size:12px;font-weight:600;color:rgba(243,230,238,.6);padding:0 14px 4px}
   .side-user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 8px 0;border-top:1px solid rgba(255,255,255,.1);font-size:14px}
   .side-user small{display:block;color:#CDB9C7;font-size:12px}
   .topbar .brand{display:none}
@@ -145,6 +147,9 @@ body.offline .only-online{display:none!important}
 .tile.sun .ico{background:rgba(43,26,47,.08)}
 .tile.light{background:#fff;color:var(--aub);border-color:var(--line)}
 .tile.light .ico{background:var(--peach)}
+/* "more" page groups (same groups as the side menu) */
+.more-group+.more-group{margin-top:18px}
+.more-label{font-size:15px;font-weight:700;color:var(--muted);margin:0 2px 8px}
 
 /* ---------- forms ---------- */
 .field{display:flex;flex-direction:column;gap:6px}
