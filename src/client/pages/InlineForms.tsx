@@ -8,6 +8,7 @@ import { parsePounds } from '../../shared/money.ts';
 import { cleanBarcode, matchesSearch, priceProblem, type Product } from '../../shared/products.ts';
 import type { SupplierOption } from '../../shared/purchasing.ts';
 import type { Me } from '../../shared/permissions.ts';
+import { MAX_QTY } from '../../shared/stock.ts';
 import { api, ApiError } from '../api.ts';
 import { draftKey, useDraft } from '../draft.ts';
 import { Icon } from '../Icon.tsx';
@@ -184,46 +185,69 @@ export function SupplierForm({ withArea, onSaved, onCancel }: { withArea: boolea
 
 type Problem = { kind: 'similar'; products: Product[] } | null;
 
-type ProductDraft = { name: string; price: string };
+type ProductDraft = { name: string; price: string; qty?: string; cost?: string };
 const blankProduct = (): ProductDraft => ({ name: '', price: '' });
+/** In a purchase the form also asks what was bought (owner, 2026-12-26: "the price right away"). */
+const blankPurchaseProduct = (): ProductDraft => ({ name: '', price: '', qty: '1', cost: '' });
+
+/** What a purchase's new-product form hands over with the product: the line, complete. */
+export type BoughtNow = { qty: string; cost: string };
 
 /**
  * New product (name, selling price), as the block 02 form: a similar name warns; the server gives it the shop's
  * barcode. `prefill` (the searched name) starts a fresh form; without it, the form's draft comes back.
  * `draft`: the device draft's name (one per screen).
+ * `purchase`: inside a purchase, the same form also asks the quantity and the purchase cost per piece, so the
+ * purchase line is complete in one step (owner, 2026-12-26); they are handed to onSaved, not saved with the product.
  */
 export function NewProductForm({
   me,
   prefill,
   draft = 'purchase-new-product',
+  purchase = false,
   onSaved,
   onCancel,
 }: {
   me: Me;
   prefill?: string;
   draft?: string;
-  onSaved: (p: Product) => void;
+  purchase?: boolean;
+  onSaved: (p: Product, bought?: BoughtNow) => void;
   onCancel: () => void;
 }) {
-  const fresh = prefill && !looksLikeBarcode(prefill) ? { ...blankProduct(), name: prefill } : undefined;
-  const [form, setForm, clearForm] = useDraft(draftKey(draft, me.id), blankProduct, fresh);
+  const blank = purchase ? blankPurchaseProduct : blankProduct;
+  const fresh = prefill && !looksLikeBarcode(prefill) ? { ...blank(), name: prefill } : undefined;
+  const [form, setForm, clearForm] = useDraft(draftKey(draft, me.id), blank, fresh);
   const { name, price } = form;
+  const qtyText = form.qty ?? '1';
+  const costText = form.cost ?? '';
   const set = (change: Partial<ProductDraft>) => setForm((f) => ({ ...f, ...change }));
   const [problem, setProblem] = useState<Problem>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
 
+  /** The quantity and cost typed in a purchase, checked like the purchase line checks them; a message if wrong. */
+  function boughtProblem(): string | null {
+    if (!purchase) return null;
+    const qty = /^\d+$/.test(qtyText.trim()) ? Number(qtyText.trim()) : null;
+    if (qty === null || qty < 1 || qty > MAX_QTY) return 'اكتب الكمية اللي اشتريناها (رقم صحيح من 1 وطالع).';
+    if (parsePounds(costText) === null) return 'اكتب سعر شراء القطعة بالأرقام، زي 950 أو 12.50.';
+    return null;
+  }
+  const bought = (): BoughtNow | undefined => (purchase ? { qty: qtyText.trim(), cost: costText.trim() } : undefined);
+
   async function save(confirmSimilar: boolean) {
     setNotice(null);
     setProblem(null);
     const defaultPrice = parsePounds(price);
-    const wrong = priceProblem(defaultPrice);
+    const wrong = priceProblem(defaultPrice) ?? boughtProblem();
     if (wrong) return setNotice({ kind: 'bad', text: wrong });
     setBusy(true);
     try {
       const { product } = await api<{ product: Product }>('/api/products', { method: 'POST', body: { name, defaultPrice, confirmSimilar } });
+      const line = bought();
       clearForm();
-      onSaved(product);
+      onSaved(product, line);
       return;
     } catch (err) {
       if (err instanceof ApiError && err.code === 'similar_name') setProblem({ kind: 'similar', products: err.data.similar as Product[] });
@@ -240,12 +264,13 @@ export function NewProductForm({
 
   /** An existing product picked instead: this form is done. */
   function use(p: Product) {
+    const line = bought();
     clearForm();
-    onSaved(p);
+    onSaved(p, line);
   }
 
   function discard() {
-    if ((name || price) && !window.confirm('تمسح المنتج الجديد ده؟')) return;
+    if ((name || price || costText) && !window.confirm('تمسح المنتج الجديد ده؟')) return;
     clearForm();
     onCancel();
   }
@@ -257,10 +282,25 @@ export function NewProductForm({
         <label htmlFor="np-name">اسم المنتج</label>
         <input className="input" id="np-name" value={name} onChange={(e) => set({ name: e.target.value })} autoFocus={!name} required />
       </div>
+      {purchase && (
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <div className="field" style={{ width: 110 }}>
+            <label htmlFor="np-qty">الكمية</label>
+            <input className="input tnum" id="np-qty" type="number" min={1} inputMode="numeric" value={qtyText} onChange={(e) => set({ qty: e.target.value })} required />
+          </div>
+          <div className="field" style={{ flex: 1, minWidth: 150 }}>
+            <label htmlFor="np-cost">سعر شراء القطعة</label>
+            <div className="with-unit">
+              <input className="input tnum" id="np-cost" inputMode="decimal" value={costText} onChange={(e) => set({ cost: e.target.value })} autoFocus={!!name} required />
+              <span className="unit">ج.م.</span>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="field">
         <label htmlFor="np-price">سعر البيع</label>
         <div className="with-unit">
-          <input className="input tnum" id="np-price" inputMode="decimal" value={price} onChange={(e) => set({ price: e.target.value })} autoFocus={!!name} required />
+          <input className="input tnum" id="np-price" inputMode="decimal" value={price} onChange={(e) => set({ price: e.target.value })} autoFocus={!!name && !purchase} required />
           <span className="unit">ج.م.</span>
         </div>
       </div>

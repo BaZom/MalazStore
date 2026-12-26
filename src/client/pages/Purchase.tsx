@@ -18,10 +18,13 @@ import { draftKey, useDraft } from '../draft.ts';
 import { Icon } from '../Icon.tsx';
 import { navigate } from '../nav.ts';
 import { count, dayMonth, errorText, newId, NoticeBox, priceWhen, StockBadge, type Notice } from '../ui.tsx';
-import { NewProductForm, ProductPicker, SupplierForm } from './InlineForms.tsx';
+import { NewProductForm, ProductPicker, SupplierForm, type BoughtNow } from './InlineForms.tsx';
 
-/** price: a new selling price typed on the line (owner); missing = the product's price stays. */
-type Line = { productId: string; qty: string; cost: string; price?: string };
+/**
+ * price: a new selling price typed on the line (owner); missing = the product's price stays.
+ * created: the product was made in this purchase with its selling price, so the line doesn't ask for it again.
+ */
+type Line = { productId: string; qty: string; cost: string; price?: string; created?: true };
 
 /** The purchase being entered, as kept on the device. purchasedOn '' = today; paidNow null = all of it (follows the total). */
 type Draft = { id: string; purchasedOn: string; supplierId: string; paidFrom: PaidFrom; lines: Line[]; newProduct: boolean; paidNow?: string | null; dueOn?: string };
@@ -105,6 +108,20 @@ export function Purchase({ me }: { me: Me }) {
     });
   }
 
+  /** A product made in this purchase's new-product form: its line comes complete (quantity and cost typed there). */
+  function addCreatedLine(product: Product, bought: BoughtNow) {
+    setNotice(null);
+    setHighlight(product.id);
+    setDraft((d) => {
+      const line: Line = { productId: product.id, qty: bought.qty, cost: bought.cost, created: true };
+      const existing = d.lines.find((l) => l.productId === product.id);
+      if (!existing) return { ...d, lines: [...d.lines, line] };
+      // An existing product picked instead of a new one, already on the list: add the pieces, use the cost typed now.
+      const qty = String((parseQty(existing.qty) ?? 0) + (parseQty(bought.qty) ?? 0));
+      return { ...d, lines: d.lines.map((l) => (l.productId === product.id ? { ...l, qty, cost: bought.cost } : l)) };
+    });
+  }
+
   const update = (productId: string, c: Partial<Line>) => setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.productId === productId ? { ...l, ...c } : l)) }));
   const remove = (productId: string) => setDraft((d) => ({ ...d, lines: d.lines.filter((l) => l.productId !== productId) }));
 
@@ -161,7 +178,7 @@ export function Purchase({ me }: { me: Me }) {
       if (qty === null || qty < 1 || qty > MAX_QTY) return setNotice({ kind: 'bad', text: `اكتب كمية ${l.product.name} (رقم صحيح من 1 وطالع).` });
       if (unitCost === null) return setNotice({ kind: 'bad', text: `اكتب سعر شراء القطعة لـ${l.product.name}.` });
       // A new selling price: only on a line whose cost changed (the owner sees it there), and only when different.
-      const showsPrice = owner && unitCost !== (l.product.lastCost ?? null);
+      const showsPrice = owner && !l.created && unitCost !== (l.product.lastCost ?? null);
       const newPrice = showsPrice && l.price !== undefined ? parsePounds(l.price) : null;
       if (showsPrice && l.price !== undefined && (newPrice === null || newPrice <= 0)) return setNotice({ kind: 'bad', text: `اكتب سعر البيع الجديد لـ${l.product.name} (أكبر من صفر).` });
       body.push({ productId: l.product.id, qty, unitCost, ...(newPrice !== null && newPrice !== l.product.defaultPrice && { newPrice }) });
@@ -266,15 +283,17 @@ export function Purchase({ me }: { me: Me }) {
               key={prefill ?? ''}
               me={me}
               prefill={prefill}
+              purchase
               onCancel={() => {
                 setPrefill(undefined);
                 change({ newProduct: false });
               }}
-              onSaved={(p) => {
+              onSaved={(p, bought) => {
                 setProducts((list) => (list && !list.some((x) => x.id === p.id) ? [...list, p] : list));
                 setPrefill(undefined);
                 change({ newProduct: false });
-                addLine(p);
+                if (bought) addCreatedLine(p, bought);
+                else addLine(p);
               }}
             />
           )}
@@ -483,7 +502,7 @@ function LineEditor({
         <div className="alert a-warn"><Icon name="alert" size={18} /><span>سعر الشراء صفر؟ لو دي عينة ببلاش تمام، غير كده صحّح السعر.</span></div>
       )}
       {costs && cost !== null && <CostNote product={p} cost={cost} last={last} owner={owner} />}
-      {owner && cost !== null && cost !== lastCost && (
+      {owner && !line.created && cost !== null && cost !== lastCost && (
         <div className="field">
           <label htmlFor={`sell-${p.id}`}>سعر البيع <span className="muted" style={{ fontWeight: 400 }}>(التكلفة اتغيرت: غيّره لو عايز)</span></label>
           <div className="with-unit">
