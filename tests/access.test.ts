@@ -227,3 +227,27 @@ describe('costs', () => {
     expect(hideCosts({ ...ahmed, permissions: { ...ahmed.permissions, viewCosts: true } }, product!)).toHaveProperty('avgCost');
   });
 });
+
+describe('owner changes their own password (owner, 2026-12-26)', () => {
+  it('needs the current password, keeps this device, logs out the others; employees are refused', async () => {
+    await resetPassword(db, 'ahmed', PASSWORD); // an earlier test changed it
+    const ahmed = await login('ahmed');
+    expect(ahmed.res.status).toBe(200);
+    expect((await call(ahmed.cookie, '/api/me/password', 'POST', { current: PASSWORD, password: 'new-password-1' })).status).toBe(403);
+
+    const phone = await login('owner');
+    const pc = await login('owner');
+    expect((await call(phone.cookie, '/api/me/password', 'POST', { password: 'new-password-1' })).status).toBe(400);
+    const wrong = await call(phone.cookie, '/api/me/password', 'POST', { current: 'not-the-password', password: 'new-password-1' });
+    expect(wrong.status).toBe(400);
+    expect(((await wrong.json()) as { error: string }).error).toBe('wrong_current');
+    expect((await call(phone.cookie, '/api/me/password', 'POST', { current: PASSWORD, password: 'short' })).status).toBe(400);
+
+    expect((await call(phone.cookie, '/api/me/password', 'POST', { current: PASSWORD, password: 'new-password-1' })).status).toBe(200);
+    expect((await me(phone.cookie)).status).toBe(200); // this device stays in
+    expect((await me(pc.cookie)).status).toBe(401); // the other device is out
+    expect((await me(ahmed.cookie)).status).toBe(200); // other users untouched
+    expect((await login('owner')).res.status).toBe(401); // old password no longer works
+    expect((await login('owner', 'new-password-1')).res.status).toBe(200);
+  });
+});

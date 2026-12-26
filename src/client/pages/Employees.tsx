@@ -54,6 +54,8 @@ export function Employees() {
         </div>
       </div>
 
+      <MyPassword />
+
       {loadError && <NoticeBox notice={{ kind: 'bad', text: loadError }} />}
 
       {employees && (
@@ -92,6 +94,88 @@ export function Employees() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * "حسابي" (owner, 2026-12-26): the owner changes their own password — the current one, then the new one twice.
+ * This device stays logged in; the owner's other devices must log in again. A forgotten owner password is reset on
+ * the server (npm run user:reset-password -- owner).
+ */
+function MyPassword() {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
+
+  function close() {
+    setOpen(false);
+    setCurrent('');
+    setPassword('');
+    setAgain('');
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const problem = passwordProblem(password);
+    if (problem) return setNotice({ kind: 'bad', text: problem });
+    if (password !== again) return setNotice({ kind: 'bad', text: 'الباسورد الجديد مش زي اللي كتبته تاني. اكتبه تاني بالظبط.' });
+    setBusy(true);
+    setNotice(null);
+    try {
+      await api('/api/me/password', { method: 'POST', body: { current, password } });
+      close();
+      setNotice({ kind: 'ok', text: 'الباسورد بتاعك اتغيّر. الجهاز ده لسه داخل، وأي موبايل أو كمبيوتر تاني هيحتاج يدخل بالباسورد الجديد.' });
+    } catch (err) {
+      setNotice({ kind: 'bad', text: errorText(err) });
+    }
+    setBusy(false);
+  }
+
+  return (
+    <section className="card" style={{ marginBottom: 16 }} aria-label="حسابي">
+      <div className="row between">
+        <div className="row">
+          <span className="avatar" style={{ width: 48, height: 48 }}><Icon name="lock" size={20} /></span>
+          <div>
+            <h2>حسابي</h2>
+            <p className="small muted">صاحب المحل · الباسورد بتاعك</p>
+          </div>
+        </div>
+        {!open && (
+          <button className="btn btn-outline btn-sm" type="button" onClick={() => { setOpen(true); setNotice(null); }}>
+            <Icon name="lock" size={18} />
+            غيّر الباسورد بتاعي
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <form className="card soft stack tight" style={{ marginTop: 10 }} onSubmit={save}>
+          <div className="field">
+            <label htmlFor="my-current">الباسورد الحالي</label>
+            <input className="input" id="my-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label htmlFor="my-new">الباسورد الجديد</label>
+            <input className="input" id="my-new" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <span className="hint">{PASSWORD_HINT} أي جهاز تاني داخل بحسابك هيخرج.</span>
+          </div>
+          <div className="field">
+            <label htmlFor="my-again">اكتب الباسورد الجديد تاني</label>
+            <input className="input" id="my-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required />
+          </div>
+          <div className="row">
+            <button className="btn btn-primary btn-sm" type="submit" disabled={busy}>احفظ الباسورد</button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={close}>إلغاء</button>
+          </div>
+        </form>
+      )}
+
+      {notice && <div style={{ marginTop: 10 }}><NoticeBox notice={notice} /></div>}
+    </section>
   );
 }
 

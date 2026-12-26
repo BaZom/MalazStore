@@ -391,6 +391,11 @@ Stock count: 13 selling during a count [difference fixed when counted] · 14 lat
 Log and alerts: 19 log lists [sales, purchases (cancelled marked), returns, confirmed counts] · 20 alert kinds [below price, negative stock, never bought, late after close, close difference, count difference, damaged return; owner only] · 21 seen [per alert + "شفت الكل", archive tab].
 Assumed: one condition per product per return; reason required for count differences; negative stock fixed by the count; owner may cancel an open count (kept); a returned flagged sale keeps its alert.
 
+## Passwords (owner, 2026-12-26)
+- The owner changes their own password in the app: "حسابي" card at the top of الموظفين → current password + new one twice. This device stays logged in; the owner's other sessions end. Wrong current passwords count like wrong logins (5 → 5-minute pause). `POST /api/me/password`, owner only.
+- Employees can't change their own password; the owner sets it (الموظفين → غيّر الباسورد), as before.
+- A forgotten owner password: reset on the server with `npm run user:reset-password -- owner` (no in-app recovery).
+
 ## Menu groups (owner asked 2026-12-26: "cluster the menu"; groups chosen by Claude — confirm)
 - Home on top, then **البيع والدرج** (بيع، قفل اليوم) · **البضاعة** (المنتجات، شراء، المورّدين، الجرد) · **المتابعة** (التنبيهات، سجل العمليات، التقارير، تصدير التقرير on the phone) · **الإدارة** (الموظفين). Same groups on the PC side menu and the phone's "المزيد" page (`GROUPS` in `src/client/nav.ts`); empty groups are hidden, so an employee sees only theirs. The bottom bar is unchanged.
 

@@ -3,11 +3,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { hash, verify } from '@node-rs/argon2';
-import { eq, lt } from 'drizzle-orm';
+import { and, eq, lt, ne } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
 import { sessions, users } from './db/schema.ts';
 import { env } from './env.ts';
-import { can, PERMISSIONS, type Me, type Permission, type Permissions } from '../shared/permissions.ts';
+import { can, passwordProblem, PERMISSIONS, type Me, type Permission, type Permissions } from '../shared/permissions.ts';
 import { minutes } from '../shared/plural.ts';
 
 export type AppEnv = { Variables: { user: Me } };
@@ -96,7 +96,7 @@ const pausedMessage = (ms: number) => `جربت باسورد غلط كذا مر�
 // Checked when the username doesn't exist, so a wrong username takes as long as a wrong password.
 let dummyHash: Promise<string> | undefined;
 
-/** /api/login, /api/logout, /api/me. */
+/** /api/login, /api/logout, /api/me, /api/me/password. */
 export function authRoutes(db: Db) {
   const app = new Hono<AppEnv>();
   const limiter = createLoginLimiter();
@@ -137,6 +137,36 @@ export function authRoutes(db: Db) {
   });
 
   app.get('/me', (c) => c.json({ user: c.get('user') }));
+
+  // The owner changes their own password in the app (owner, 2026-12-26): the current password first, then the new one.
+  // Wrong current passwords count like wrong logins (5 → 5-minute pause). This device stays logged in; every other
+  // session of the owner ends. Employees' passwords are set by the owner (/api/employees/:id/password).
+  app.post('/me/password', requireOwner, async (c) => {
+    const me = c.get('user');
+    const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+    const current = typeof body?.current === 'string' ? body.current : '';
+    if (!current) return fail(c, 400, 'missing_fields', 'اكتب الباسورد الحالي.');
+    const problem = passwordProblem(body?.password);
+    if (problem) return fail(c, 400, 'weak_password', problem);
+
+    const paused = limiter.pausedFor(me.username);
+    if (paused) return fail(c, 429, 'paused', pausedMessage(paused));
+    const [row] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, me.id));
+    if (!row || !(await verify(row.passwordHash, current))) {
+      const pause = limiter.wrongTry(me.username);
+      if (pause) return fail(c, 429, 'paused', pausedMessage(pause));
+      return fail(c, 400, 'wrong_current', 'الباسورد الحالي غلط.');
+    }
+    limiter.clear(me.username);
+
+    const thisSession = hashToken(getCookie(c, SESSION_COOKIE)!); // requireLogin already checked it
+    const passwordHash = await hashPassword(body!.password as string);
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, me.id));
+      await tx.delete(sessions).where(and(eq(sessions.userId, me.id), ne(sessions.id, thisSession)));
+    });
+    return c.json({ ok: true });
+  });
 
   return app;
 }
