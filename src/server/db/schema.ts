@@ -1,5 +1,5 @@
 // Tables added so far, block by block (full target schema: BUILD_PLAN.md §2).
-import { boolean, check, date, index, integer, pgEnum, pgSequence, pgTable, serial, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, pgEnum, pgSequence, pgTable, serial, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const userRole = pgEnum('user_role', ['owner', 'employee']);
@@ -274,6 +274,63 @@ export const returnLines = pgTable(
     unique('return_lines_return_sale_line_unique').on(t.returnId, t.saleLineId), // one condition per product per return
     index('return_lines_sale_line_idx').on(t.saleLineId),
   ],
+);
+
+// Block 05: stock counts (BUILD_PLAN.md §2 "Inventory control"; block 05 decisions 13–18). One open draft at a time,
+// shared on the server: anyone with "يجرد" enters counts, the last entry per product wins. Each line keeps the
+// system number when it was entered (recorded_qty), so the difference is fixed as of the count (decision 13).
+// Only the owner confirms: each difference becomes an `adjustment` stock movement (source = the line) at the
+// average cost then; the average cost itself never changes. The owner may cancel an open count (the row stays).
+export const countStatus = pgEnum('count_status', ['draft', 'confirmed', 'cancelled']);
+
+export const stockCounts = pgTable(
+  'stock_counts',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    number: serial().notNull().unique(), // C-0001, given when the count starts (numbers may skip: a cancelled count keeps its number)
+    status: countStatus().notNull().default('draft'),
+    createdBy: uuid().notNull().references(() => users.id), // who entered the first line
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    version: integer().notNull().default(0), // +1 on every line entered: the owner confirms exactly the version reviewed
+    confirmedBy: uuid().references(() => users.id),
+    confirmedAt: timestamp({ withTimezone: true }),
+    cancelledBy: uuid().references(() => users.id),
+    cancelledAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [uniqueIndex('stock_counts_one_draft').on(t.status).where(sql`${t.status} = 'draft'`)],
+);
+
+export const stockCountLines = pgTable(
+  'stock_count_lines',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    countId: uuid().notNull().references(() => stockCounts.id),
+    productId: uuid().notNull().references(() => products.id),
+    recordedQty: integer().notNull(), // products.on_hand when this line was entered (the counter sees it, decision 17)
+    actualQty: integer().notNull(), // counted on the shelf
+    reason: text(), // required (at confirm) when actual ≠ recorded
+    enteredBy: uuid().notNull().references(() => users.id), // the latest entry wins (decision 18)
+    enteredAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('stock_count_lines_actual_qty_check', sql`${t.actualQty} >= 0`),
+    unique('stock_count_lines_count_product_unique').on(t.countId, t.productId),
+    index('stock_count_lines_product_idx').on(t.productId),
+  ],
+);
+
+// Block 05: owner alerts are read from the data itself (flagged sale lines, close and count differences, damaged
+// returns, late sales; decision 20). This table only remembers which ones the owner marked as seen (decision 21).
+export const alertReviews = pgTable(
+  'alert_reviews',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    kind: text().notNull(), // an AlertKind (src/shared/alerts.ts)
+    sourceId: uuid().notNull(), // the sale line / sale / daily close / count line / return line it is about
+    reviewedBy: uuid().notNull().references(() => users.id),
+    reviewedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('alert_reviews_kind_source_unique').on(t.kind, t.sourceId)],
 );
 
 export const dailyCloses = pgTable(

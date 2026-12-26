@@ -7,7 +7,7 @@ import { sessionUsable } from './offline.ts';
 import { checkMe, finishPendingLogout, logout, startSync, syncNow } from './sync.ts';
 import { Icon } from './Icon.tsx';
 import { initials } from './names.ts';
-import { backPath, bottomNav, mayOpen, navPath, productRoute, purchaseRoute, receiptRoute, RETURN_PATH, saleRoute, screen, sideNav, type Screen } from './nav.ts';
+import { backPath, bottomNav, countRoute, mayOpen, navPath, productRoute, purchaseRoute, receiptRoute, RETURN_PATH, saleRoute, screen, sideNav, type Screen } from './nav.ts';
 import { Login } from './pages/Login.tsx';
 import { Home } from './pages/Home.tsx';
 import { Employees } from './pages/Employees.tsx';
@@ -26,6 +26,9 @@ import { SaleDone } from './pages/SaleDone.tsx';
 import { Receipt } from './pages/Receipt.tsx';
 import { DailyClose } from './pages/DailyClose.tsx';
 import { ReturnPage } from './pages/Return.tsx';
+import { CountReview, StockCount } from './pages/StockCount.tsx';
+import { History } from './pages/History.tsx';
+import { Alerts } from './pages/Alerts.tsx';
 
 type State = { status: 'loading' } | { status: 'in'; me: Me } | { status: 'out'; notice: string | null } | { status: 'error'; message: string };
 
@@ -136,7 +139,15 @@ function Shell({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
   const bottom = bottomNav(me);
   const onBottom = bottom.some((s) => s.path === lit);
   const role = me.role === 'owner' ? 'المالك' : 'موظف';
-  const narrow = path === '/more' || path === '/scan' || purchaseRoute(path) !== null || saleRoute(path) !== null || receiptRoute(path) !== null || (path === '/' && me.role === 'employee'); // as in the mockups
+  const narrow =
+    path === '/more' ||
+    path === '/scan' ||
+    path === '/alerts' ||
+    purchaseRoute(path) !== null ||
+    saleRoute(path) !== null ||
+    receiptRoute(path) !== null ||
+    countRoute(path) !== null ||
+    (path === '/' && me.role === 'employee'); // as in the mockups
 
   return (
     <div className="app">
@@ -259,6 +270,11 @@ function Page({ path, me }: { path: string; me: Me }) {
     if (!can(me, 'sell')) return <Message title="البيع" text="مش مسموحلك تبيع. كلّم صاحب المحل." />;
     return <Receipt id={receiptId} />;
   }
+  const count = countRoute(path);
+  if (count) {
+    if (!can(me, 'stockCount')) return <Message title="الجرد" text="مش مسموحلك تجرد. كلّم صاحب المحل." />;
+    return count.kind === 'review' ? <CountReview me={me} /> : <CountReview key={count.id} me={me} id={count.id} />;
+  }
   if (path === RETURN_PATH) {
     if (!can(me, 'return')) return <Message title="مرتجع" text="مش مسموحلك تسجّل مرتجع. كلّم صاحب المحل." />;
     return <ReturnPage />;
@@ -275,7 +291,9 @@ function Page({ path, me }: { path: string; me: Me }) {
   if (path === '/suppliers') return <Suppliers />;
   if (path === '/sell') return <Sell me={me} />;
   if (path === '/daily-close') return <DailyClose />;
-  if (path === '/history') return <HistoryPlaceholder me={me} screen={s} />;
+  if (path === '/history') return <History me={me} />;
+  if (path === '/stock-count') return <StockCount me={me} />;
+  if (path === '/alerts') return <Alerts />;
   return <Placeholder screen={s} />;
 }
 
@@ -305,21 +323,6 @@ function Locked() {
 
 function Placeholder({ screen }: { screen: Screen }) {
   return <Message title={screen.label} text={`الصفحة دي جاية في بلوك ${screen.block}.`} />;
-}
-
-/** Until the history page is built (block 05): its "سجّل مرتجع" button (mockups/history.html) already works. */
-function HistoryPlaceholder({ me, screen }: { me: Me; screen: Screen }) {
-  return (
-    <>
-      <Placeholder screen={screen} />
-      {can(me, 'return') && (
-        <a className="btn btn-outline btn-sm" href={RETURN_PATH}>
-          <Icon name="ret" size={18} />
-          سجّل مرتجع
-        </a>
-      )}
-    </>
-  );
 }
 
 function Message({ title, text }: { title: string; text: string }) {

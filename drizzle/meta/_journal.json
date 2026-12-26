@@ -57,6 +57,13 @@
       "when": 1798242814112,
       "tag": "0007_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798243630760,
+      "tag": "0008_inventory",
+      "breakpoints": true
     }
   ]
 }

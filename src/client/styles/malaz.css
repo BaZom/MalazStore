@@ -160,7 +160,7 @@ body.offline .only-online{display:none!important}
 .with-icon .input{padding-inline-start:44px}
 .with-icon svg{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);color:var(--muted)}
 .searchbar{display:flex;gap:8px}
-.input.warn{border-color:#E0A21B;background:#FFFBEF}
+.input.warn,.select.warn{border-color:#E0A21B;background:#FFFBEF}
 .input.ok{border-color:#8CCBA8}
 
 .chips{display:flex;gap:8px;flex-wrap:wrap}

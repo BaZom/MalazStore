@@ -24,6 +24,8 @@ export const COST_FIELDS = [
   'payments',
   // block 05: returns (unitCost on return lines and returnable sale lines is listed above)
   'damagedCost',
+  // block 05: stock counts and the operations log (unitCost on count lines is listed above)
+  'costValue',
 ] as const;
 type CostField = (typeof COST_FIELDS)[number];
 

@@ -133,3 +133,31 @@ export function days(n: number): string {
       return `${n} يوم`;
   }
 }
+
+/** Number of owner alerts: تنبيه واحد، تنبيهين، 3 تنبيهات، 11 تنبيه. */
+export function alertCount(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'تنبيه واحد';
+    case 'two':
+      return 'تنبيهين';
+    case 'few':
+      return `${n} تنبيهات`;
+    default:
+      return `${n} تنبيه`;
+  }
+}
+
+/** Number of operations in the log: عملية واحدة، عمليتين، 3 عمليات، 11 عملية. */
+export function operationCount(n: number): string {
+  switch (rules.select(n)) {
+    case 'one':
+      return 'عملية واحدة';
+    case 'two':
+      return 'عمليتين';
+    case 'few':
+      return `${n} عمليات`;
+    default:
+      return `${n} عملية`;
+  }
+}

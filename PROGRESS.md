@@ -18,6 +18,8 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 
 - 2026-12-26 — Block 04b offline selling + sync built (branch `feature/block-04b-offline`), **waiting for owner review**: service worker (vite-plugin-pwa, prompt to update, never touches `/api`), self-hosted fonts and app icons; device copy of the products without costs, unsent sales one key per sale, session snapshot (12-hour offline rule, lock after 12 hours offline), logout made offline finished at the next online start; sync (oldest first, one at a time, one sender across tabs, 30 s / 60 s timers, back online, back to the app); online/offline chip, banner, "حدّث" banner, "محتاجة نت" on online-only pages; offline sell / sale page / products / product / scan, unsent sales on home (refused in red: try again, owner sends under the seller's name or deletes), 24-hour warning, daily close sends first; server: owner-only `soldBy` on `POST /api/sales`. 75 tests pass.
 - 2026-12-26 — Block 05 part A, returns (branch `feature/block-05-inventory`), **waiting for owner review**: migration 0007 (`returns` with `refund_from` (the `paid_from` enum) + `total` + `note`, `return_lines`); return screen `/returns/new` (mockups/return.html): find the sale by scanning the receipt's Code 128, typing the S-number, or a product's recent sales; pieces per line with steppers (never more than is left), resellable / damaged per line, reason (+ "سبب تاني"), refund = price paid; money from the drawer, "الفلوس طلعت منين؟" when the drawer holds less, "من برا الدرج" only when today is closed; 14-day warning; done view with R-number, "بيعة جديدة" for an exchange; "مرتجع" button on the sale page and on the history placeholder. Server: repeat-safe `POST /api/returns`, sale lines locked against over-returning, resellable pieces back into stock and the average cost at the sale line's cost, damaged = no movement (loss = `damagedCost`, owner only); drawer refunds lower that day's expected cash and count as a day that moved cash; R-numbers in the product's movements. 83 tests pass.
+- 2026-12-26 — Block 05 part B, stock count + operations log + owner alerts (branch `feature/block-05-inventory`), **waiting for owner review**: migration 0008 (`count_status` draft / confirmed / cancelled, `stock_counts` with a version, `stock_count_lines` with the system number when counted + who / when, `alert_reviews` keyed by alert kind + source). Count page `/stock-count` (mockups/stock-count.html: every product with its system number, search / scan, counted number saved per product, reason per difference, summary), review `/stock-count/review` (mockups/stock-count-review.html; owner confirms or cancels; late offline sales warned), a saved count `/stock-count/<id>`; operations log `/history` (mockups/history.html: sales, purchases with cancelled marked, returns, confirmed counts; search by number or product, person / supplier (owner), month, type chips, 30 per page; employees: their own, no costs); owner alerts `/alerts` (mockups/alerts.html: 8 kinds, "تمام، شفته" / "شفت الكل", archive tab); owner home: returns in the last operations, "كل العمليات", "محتاج انتباهك" (today not closed, unseen alerts, low stock); product page: count adjustments as "تعديل جرد C-…". 90 tests pass.
+  Built: `src/server/stock-counts.ts`, `history.ts`, `alerts.ts`; `src/shared/stock-counts.ts`, `history.ts`, `alerts.ts`; `src/client/pages/StockCount.tsx`, `History.tsx`, `Alerts.tsx`; gate test `tests/inventory.test.ts` (C-0001: Ugreen 45 counted 44 → one adjustment −1 at 120, stock 44, average cost 120, loss 120).
 
 ## Next
 - Block 00 reviewed and pushed by the owner (2026-12-22); PR to merge.
@@ -45,6 +47,7 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
   **Owner adjustments** (items 1–16, 18) built on the same branch after 04a, waiting for the owner's review: see "Owner adjustments: decisions I made — please confirm". Item 17 (a day nobody closed) is still open; the close's day selection is unchanged. `BUILD_PLAN.md` brought in line on 2026-12-24 (owner: yes): shop barcodes, supplier credit (`paid_now`, `due_on`, `cancelled_at`, `supplier_payments`, balance, `cash_out`), below-price flags in alerts and reports.
 - **Block 04b — offline selling + sync** on `feature/block-04b-offline` (from `feature/block-04-sales` after the owner pushed it). Owner decisions: "Block 04b decisions" below.
   **Built**, waiting for the owner's review and PR: edge cases decided conservatively, see "Block 04b: decisions I made — please confirm"; go-live notes in "Notes from block 04b". Next after the review: **go live** (server, domain, HTTPS, backups), then block 05.
+- **Block 05 — inventory control** on `feature/block-05-inventory`: receipts, part A (returns) and part B (stock count, operations log, owner alerts) **built**, waiting for the owner's review and PR. Decisions: "Block 05 decisions" (built as recommended), "Returns: decisions I made" and "Stock count, log and alerts: decisions I made — please confirm". Next: block 06 (reports), then go live.
 
 ## Block 01 decisions (owner, 2026-12-22)
 1. Stay logged in online: 30 days, renewed on each use, until logout. (Offline login: 12 hours, from BUILD_PLAN.)
@@ -111,6 +114,40 @@ Decisions and the data model live in `BUILD_PLAN.md`. This file tracks status on
 - The owner's dev database got migration 0007 only (empty tables); no return was saved there (the live check blocked every write to `/api/returns`).
 - Monthly report (block 06): returns = Σ `returns.total` by the return's month; damaged loss = Σ return_lines (resellable = false) qty × unit_cost; resellable pieces' cost is reversed through the `return` movement (unit_cost = the sale line's).
 - Not done here: returns in the owner home's "last operations" and the history list (part of the history page), alerts for damaged returns (alerts block).
+
+## Stock count, log and alerts: decisions I made — please confirm
+Stock count
+1. The count's number (C-0001) is given when it starts; a cancelled count keeps its number, so the next one skips it (like other numbers).
+2. No "start" button: the first number typed starts the open count (its "بدأه" is that person).
+3. Picking or changing only the reason keeps the counted number and its system number (decision 13); typing a new number takes the system number at that moment (latest entry wins, decision 18). Typing the same number again changes nothing.
+4. The reason is checked when the owner confirms (not while counting). Reasons: the mockup's list (قطعة مفقودة، تالفة، غلطة في التسجيل) + "سبب تاني" with typed text; no reason is preselected ("اختار السبب").
+5. The confirm carries the version the owner reviewed: if someone counted something in between, it is refused with "راجع الجرد تاني".
+6. A late offline sale (decision 14) is warned on the product's card and the review page and raised as an alert, but not corrected by itself; counting the product again fixes it (the new number takes the system number with the sale in it). Alerts cover open and confirmed counts.
+7. A counted product can't be taken out of the count: type the system number (no difference = no change) or cancel the count.
+8. A positive difference (more found) is also written at the average cost then; the average cost never changes.
+9. The count page lists every product (search and scan filter it); "اتعدّ N من M" counts against all products.
+10. After confirming, the page stays on the saved count (read-only, "تمام! المخزون اتعدّل" + a link to the alerts) instead of jumping to the alerts page as in the mockup.
+11. An employee with "يجرد" also sees the review page (read-only, "صاحب المحل بس هو اللي يأكد الجرد") and saved counts, without costs.
+
+Operations log
+12. Employees see only their own operations (as the mockup note and the menu name "عملياتي" say). A count belongs to whoever confirmed it (the owner), so employees don't see counts there. The purchase total stays visible to the employee who bought (as on their done page); a count's value at cost is hidden without "يشوف أسعار الشراء".
+13. No "رصيد افتتاحي" chip (the opening-stock screen was removed; past-dated purchases are purchases, sorted at the end of their day). The period defaults to "كل الشهور" (the list is paged, 30 per page) instead of this month. Picking a supplier shows only purchases.
+14. Search: an operation number (S-/P-/R-/C-0001, or the number alone) or a product's name / second name / barcode, with the products list's search rules.
+15. A return has no page of its own: its R-number is plain text and its sale number is shown; on the owner home a return opens its sale. Counts open `/stock-count/<id>`.
+
+Alerts
+16. `alert_reviews` is keyed by alert kind + source id (BUILD_PLAN had source type + id), because one sale line can be both below the price and past stock: two alerts, each seen on its own.
+17. "Never bought" = a sale line with cost 0 (block 04 decision 14), so a product bought at cost 0 (free sample) shows too. "Late after close" is one alert per sale.
+18. "شفت الكل" marks the alerts the page shows (50 per page), never ones not yet seen on screen. There is no "un-see". The archive is ordered by when they were seen.
+19. Chips: the mockup's three always show (تحت الحد renamed "تحت السعر", since there is no minimum price), the other kinds when they have alerts.
+20. A close difference has no "افتح العملية" link (a saved close has no page).
+21. Owner home "محتاج انتباهك": "اليوم لسه ماتقفلش" only when today moved cash; the newest three unseen alerts; up to three products at 3 pieces or fewer (a never-bought product at 0 shows as "خلص").
+22. `BUILD_PLAN.md` §2 not updated yet (not mine to change in this block): `count_status` gained `cancelled`; `stock_counts` has `version`, `confirmed_by`, `cancelled_by/at`; `stock_count_lines` has `entered_by/at`; `alert_reviews` uses `kind`.
+
+## Notes from block 05 part B
+- The owner's dev database got migration 0008 only (empty tables); no count, alert mark or other write was saved there (the live check answered every non-GET request except the login in the browser).
+- Monthly report (block 06): count loss = Σ `adjustment` movements whose source is a stock count line, qty_delta × unit_cost (negative = loss); C-0001 → −12000.
+- Live check (2026-12-26, headless Chrome, Vite 5173, owner): count, review, saved count, history, alerts and home at 1280 and 390 wide, real dev answers and filled states faked in the browser; a typed count number (Enter) sent the PUT (blocked) and showed the error on its card while the chip stayed "متصل"; "شفت الكل" sent the visible alerts; no page errors. Not tried: saving by leaving the field (blur doesn't fire in headless Chrome), a real phone camera scan on the count page, two people counting at once in two browsers.
 
 ## Block 04b: decisions I made — please confirm
 1. `soldBy` (owner only) accepts any existing user, active or not; the sale's stock movements are also recorded under the seller. The app only uses it for a deactivated employee's unsent sales and for a refused sale the owner sends again.

@@ -1,9 +1,9 @@
 // Reading the stock and cost ledgers (block 03): where each product's cost came from and its stock
-// movements (block 04: sales show their S-number and sale time; block 05: returns their R-number). Writing happens in purchases.ts and sales.ts. Rows from the removed opening-stock screen (owner review
+// movements (block 04: sales show their S-number and sale time; block 05: returns their R-number, count adjustments their C-number). Writing happens in purchases.ts and sales.ts. Rows from the removed opening-stock screen (owner review
 // 2026-12-23) are still read and shown as "رصيد افتتاحي".
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { priceHistory, purchaseLines, purchases, returnLines, returns, saleLines, sales, stockMovements, suppliers, users } from './db/schema.ts';
+import { priceHistory, purchaseLines, purchases, returnLines, returns, saleLines, sales, stockCountLines, stockCounts, stockMovements, suppliers, users } from './db/schema.ts';
 import type { ProductMovement, SupplierPrice } from '../shared/purchasing.ts';
 import type { Tx } from './body.ts';
 
@@ -95,6 +95,8 @@ export async function productMovements(db: Db, productId: string, limit = 8): Pr
       soldAt: sales.createdAt,
       returnId: returns.id,
       returnNumber: returns.number,
+      countId: stockCounts.id,
+      countNumber: stockCounts.number,
     })
     .from(stockMovements)
     .innerJoin(users, eq(users.id, stockMovements.createdBy))
@@ -104,14 +106,17 @@ export async function productMovements(db: Db, productId: string, limit = 8): Pr
     .leftJoin(sales, eq(sales.id, saleLines.saleId))
     .leftJoin(returnLines, eq(returnLines.id, stockMovements.sourceId))
     .leftJoin(returns, eq(returns.id, returnLines.returnId))
+    .leftJoin(stockCountLines, eq(stockCountLines.id, stockMovements.sourceId))
+    .leftJoin(stockCounts, eq(stockCounts.id, stockCountLines.countId))
     .where(eq(stockMovements.productId, productId))
     .orderBy(desc(stockMovements.createdAt), desc(stockMovements.qtyDelta))
     .limit(limit);
 
-  // Until block 05's stock counts, the only adjustments are corrections from the old opening-stock screen.
+  // A stock count's adjustment points at its count line ("تعديل جرد C-0001"); older adjustments are corrections from the
+  // removed opening-stock screen.
   return rows.map((r) => ({
     id: r.id,
-    kind: r.type === 'purchase' ? (r.qty < 0 ? 'purchase_cancel' : 'purchase') : r.type === 'adjustment' && r.purchaseId === null ? 'opening_fix' : r.type,
+    kind: r.type === 'purchase' ? (r.qty < 0 ? 'purchase_cancel' : 'purchase') : r.type === 'adjustment' && r.countId === null ? 'opening_fix' : r.type,
     qty: r.qty,
     at: r.type === 'purchase' && r.qty > 0 && r.purchasedOn ? r.purchasedOn : (r.soldAt ?? r.at).toISOString(),
     purchaseId: r.purchaseId,
@@ -120,6 +125,8 @@ export async function productMovements(db: Db, productId: string, limit = 8): Pr
     saleNumber: r.saleNumber,
     returnId: r.returnId,
     returnNumber: r.returnNumber,
+    countId: r.countId,
+    countNumber: r.countNumber,
     byName: r.byName,
   }));
 }

@@ -97,21 +97,33 @@ export function receiptRoute(path: string): string | null {
   return /^\/sales\/([0-9a-f-]{36})\/receipt$/i.exec(path)?.[1] ?? null;
 }
 
+/** Stock count screens (block 05): the open count's review (mockups/stock-count-review.html) or a saved count: /stock-count/<id>. */
+export type CountRoute = { kind: 'review' } | { kind: 'detail'; id: string };
+
+export function countRoute(path: string): CountRoute | null {
+  if (path === '/stock-count/review') return { kind: 'review' };
+  const id = /^\/stock-count\/([0-9a-f-]{36})$/i.exec(path)?.[1];
+  return id ? { kind: 'detail', id } : null;
+}
+
 /** A new return (block 05, mockups/return.html), optionally ?sale=<id>. Needs the net: not in App's worksOffline. */
 export const RETURN_PATH = '/returns/new';
 
-/** The menu entry that is lit: product screens and scanning belong to "المنتجات", saved purchases to "شراء", saved sales to "بيع" (as in the mockups). */
+/** The menu entry that is lit: product screens and scanning belong to "المنتجات", saved purchases to "شراء", saved sales to "بيع", count screens to "الجرد" (as in the mockups). */
 export function navPath(path: string): string {
   if (path === '/scan' || path.startsWith('/products/')) return '/products';
   if (path.startsWith('/purchases/')) return '/purchase';
   if (path.startsWith('/sales/')) return '/sell';
   if (path === RETURN_PATH) return '/history'; // mockups/return.html: data-nav="history"
+  if (path.startsWith('/stock-count/')) return '/stock-count'; // mockups/stock-count-review.html: data-nav="stock-count"
   return path;
 }
 
 /** Where the topbar's back arrow goes (mockups: data-back), or null for top-level screens. */
 export function backPath(path: string): string | null {
   if (path === RETURN_PATH) return '/history';
+  const count = countRoute(path);
+  if (count) return count.kind === 'review' ? '/stock-count' : '/history';
   if (path === '/scan' || path === '/products/new' || path === '/products/stickers') return '/products';
   const r = productRoute(path);
   if (!r || r.kind === 'new' || r.kind === 'stickers') return null;

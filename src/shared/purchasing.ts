@@ -1,6 +1,7 @@
 // Shapes the purchasing API sends (block 03). Fields marked "costs" are missing for users who may not
 // see costs (owner decision 5): they are listed in COST_FIELDS (src/server/costs.ts).
 
+import type { AlertSummary } from './alerts.ts';
 import type { HomeDrawer, TodaySales } from './sales.ts';
 
 export type PaidFrom = 'drawer' | 'outside';
@@ -78,6 +79,8 @@ export type ProductMovement = {
   saleNumber: number | null;
   returnId: string | null; // block 05: a return's movement (resellable pieces back on the shelf)
   returnNumber: number | null;
+  countId: string | null; // block 05: a stock count's adjustment
+  countNumber: number | null;
   byName: string;
 };
 
@@ -154,9 +157,12 @@ export type HomeSummary = {
   stock: { pieces: number; value: number; products: number };
   today: TodaySales;
   drawer: HomeDrawer;
-  // Purchases and sales, latest entered first.
+  // Purchases, sales and returns (block 05), latest entered first.
   operations: (
     | { kind: 'purchase'; id: string; number: number; purchasedOn: string; byName: string; supplierName: string | null; names: string[]; pieces: number; total: number; cancelled: boolean }
     | { kind: 'sale'; id: string; number: number; at: string; byName: string; names: string[]; pieces: number; total: number; flagged: boolean }
+    | { kind: 'return'; id: string; number: number; at: string; byName: string; names: string[]; pieces: number; total: number; saleId: string; saleNumber: number }
   )[];
+  // Block 05, "محتاج انتباهك" (mockups/home-owner.html): unseen alerts and products running low (قليل or خلصان).
+  attention: { alerts: AlertSummary; low: { id: string; name: string; onHand: number }[] };
 };

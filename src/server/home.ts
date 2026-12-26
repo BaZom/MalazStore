@@ -1,17 +1,21 @@
 // Owner home (block 03 decision 14, block 04 decision 18): stock card (pieces + value at cost), today's sales
 // (count + total), what should be in the drawer today (the daily close's own numbers) and the last operations
-// (purchases and sales, latest entered first). The profit card arrives with block 06.
+// (purchases, sales and returns, latest entered first). The profit card arrives with block 06.
+// Block 05: "محتاج انتباهك": the unseen alerts (count + newest three) and products running low (قليل / خلصان).
 // Employee home: "my sales today" (count + total) for the logged-in user.
 import { Hono } from 'hono';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
-import { products, purchaseLines, purchases, saleLines, sales, suppliers, users } from './db/schema.ts';
+import { products, purchaseLines, purchases, returnLines, returns, saleLines, sales, suppliers, users } from './db/schema.ts';
 import { requireOwner, type AppEnv } from './auth.ts';
 import { drawerNumbers, loadClose, onCairoDay } from './daily-close.ts';
+import { alertSummary } from './alerts.ts';
+import { LOW_STOCK_MAX } from '../shared/stock.ts';
 import { cairoToday, type HomeSummary } from '../shared/purchasing.ts';
 import type { TodaySales } from '../shared/sales.ts';
 
 const LAST_OPERATIONS = 6;
+const LOW_SHOWN = 3;
 
 /** Count and total of the sales sold on this Cairo day (by sale time, decision 8), optionally one user's. */
 async function salesOn(db: Db, day: string, userId?: string): Promise<TodaySales> {
@@ -75,6 +79,22 @@ export function homeRoutes(db: Db) {
           .where(inArray(saleLines.saleId, recentSales.map((s) => s.id)))
       : [];
 
+    const recentReturns = await db
+      .select({ id: returns.id, number: returns.number, at: returns.createdAt, byName: users.displayName, total: returns.total, saleId: returns.saleId, saleNumber: sales.number })
+      .from(returns)
+      .innerJoin(users, eq(users.id, returns.createdBy))
+      .innerJoin(sales, eq(sales.id, returns.saleId))
+      .orderBy(desc(returns.createdAt), desc(returns.number))
+      .limit(LAST_OPERATIONS);
+    const returnRows = recentReturns.length
+      ? await db
+          .select({ returnId: returnLines.returnId, name: products.name, qty: returnLines.qty })
+          .from(returnLines)
+          .innerJoin(saleLines, eq(saleLines.id, returnLines.saleLineId))
+          .innerJoin(products, eq(products.id, saleLines.productId))
+          .where(inArray(returnLines.returnId, recentReturns.map((r) => r.id)))
+      : [];
+
     type Op = HomeSummary['operations'][number] & { enteredAt: Date };
     const ops: Op[] = [
       ...recentPurchases.map(({ cancelledAt, ...p }): Op => {
@@ -84,6 +104,10 @@ export function homeRoutes(db: Db) {
       ...recentSales.map((s): Op => {
         const own = saleRows.filter((l) => l.saleId === s.id);
         return { kind: 'sale', ...s, at: s.at.toISOString(), names: own.map((l) => l.name).sort(), pieces: own.reduce((n, l) => n + l.qty, 0), flagged: own.some((l) => l.flagged) };
+      }),
+      ...recentReturns.map((r): Op => {
+        const own = returnRows.filter((l) => l.returnId === r.id);
+        return { kind: 'return', ...r, at: r.at.toISOString(), enteredAt: r.at, names: own.map((l) => l.name).sort(), pieces: own.reduce((n, l) => n + l.qty, 0) };
       }),
     ];
     const operations = ops
@@ -96,6 +120,15 @@ export function homeRoutes(db: Db) {
       today: await salesOn(db, today),
       drawer: { ...(await drawerNumbers(db, today)), closed: await loadClose(db, today) },
       operations,
+      attention: {
+        alerts: await alertSummary(db),
+        low: await db
+          .select({ id: products.id, name: products.name, onHand: products.onHand })
+          .from(products)
+          .where(lte(products.onHand, LOW_STOCK_MAX))
+          .orderBy(asc(products.onHand), asc(products.name))
+          .limit(LOW_SHOWN),
+      },
     };
     return c.json(summary);
   });

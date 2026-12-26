@@ -1,14 +1,16 @@
 // mockups/home-owner.html and home-employee.html — quick actions; the owner also gets today's sales, what
 // should be in the drawer, the stock cards (pieces + value at cost) and the last operations (purchases and
 // sales; block 03 decision 14, block 04 decision 18). Employees who sell get "my sales today". The profit
-// card arrives with block 06.
+// card arrives with block 06. Block 05: returns in the last operations, and "محتاج انتباهك" (today not closed, unseen
+// alerts, products running low).
 // Block 04b: both homes list this device's unsent sales (refused ones in red: try again; the owner can also send
 // another user's under the seller's name, or delete it after a confirm) and warn in red after 24 hours. Offline,
 // the owner's numbers need the net; "بيعاتي النهارده" adds the employee's unsent sales of today.
 import { useEffect, useState } from 'react';
 import { formatAmount, formatMoney } from '../../shared/money.ts';
 import { can, type Me } from '../../shared/permissions.ts';
-import { productCount, salesCount } from '../../shared/plural.ts';
+import { alertCount, pieces, productCount, salesCount } from '../../shared/plural.ts';
+import { returnNumber } from '../../shared/returns.ts';
 import { purchaseNumber, saleNumber } from '../../shared/stock.ts';
 import { cairoToday, type HomeSummary } from '../../shared/purchasing.ts';
 import type { HomeDrawer, TodaySales } from '../../shared/sales.ts';
@@ -18,6 +20,7 @@ import { Icon } from '../Icon.tsx';
 import { recordTotal, type OutboxRecord } from '../offline.ts';
 import { syncNow } from '../sync.ts';
 import { firstName } from '../names.ts';
+import { alertTitle } from './Alerts.tsx';
 import { count, dayMonth, errorText, NoticeBox, timeWhen, useLoadOnReturn } from '../ui.tsx';
 
 const greeting = () => (new Date().getHours() < 12 ? 'صباح الفل' : 'مساء الفل');
@@ -92,39 +95,92 @@ function OwnerSummary() {
           <div className="sub">بمتوسط التكلفة لكل منتج</div>
         </div>
       </div>
-      <section className="card">
-        <div className="card-head"><h2>آخر العمليات</h2></div>
-        {operations.length === 0 ? (
-          <div className="empty small">
-            لسه مفيش عمليات. سجّل <a href="/purchase">شراء</a> (البضاعة اللي في المحل من قبل السيستم بتتسجل شراء بتاريخها القديم) أو <a href="/sell">بيعة</a>.
-          </div>
-        ) : (
-          <div className="timeline">
-            {operations.map((op) =>
-              op.kind === 'sale' ? (
-                <a className="tl-item" key={op.id} href={`/sales/${op.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                  <span className="tl-dot sale"><Icon name="cart" size={18} /></span>
-                  <div style={{ flex: 1 }}>
-                    <div className="bold">بيعة <span className="ltr">{saleNumber(op.number)}</span> · {op.byName} {op.flagged && <span className="badge b-low">تنبيه</span>}</div>
-                    <div className="small muted">{op.names.join(' + ')} · {count(op.pieces)} · {timeWhen(op.at)}</div>
-                  </div>
-                  <div className="bold tnum">{formatMoney(op.total)}</div>
-                </a>
-              ) : (
-              <a className="tl-item" key={op.id} href={`/purchases/${op.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                <span className="tl-dot buy"><Icon name="box" size={18} /></span>
-                <div style={{ flex: 1 }}>
-                  <div className="bold">شراء <span className="ltr">{purchaseNumber(op.number)}</span> · {op.byName} {op.cancelled && <span className="badge b-out">اتلغى</span>}</div>
-                  <div className="small muted">{op.names.join(' + ')} · {count(op.pieces)} · {op.supplierName ? `من ${op.supplierName}` : 'المورّد: مش فاكر'} · {dayMonth(op.purchasedOn)}</div>
-                </div>
-                <div className="bold tnum" style={op.cancelled ? { textDecoration: 'line-through' } : undefined}>{formatMoney(op.total)}</div>
-              </a>
-              ),
-            )}
+      <div className="split">
+        <section className="card">
+          <div className="card-head"><h2>آخر العمليات</h2><a href="/history" className="small" style={{ textDecoration: 'none' }}>كل العمليات</a></div>
+          {operations.length === 0 ? (
+            <div className="empty small">
+              لسه مفيش عمليات. سجّل <a href="/purchase">شراء</a> (البضاعة اللي في المحل من قبل السيستم بتتسجل شراء بتاريخها القديم) أو <a href="/sell">بيعة</a>.
+            </div>
+          ) : (
+            <div className="timeline">
+              {operations.map((op) =>
+                op.kind === 'sale' ? (
+                  <a className="tl-item" key={op.id} href={`/sales/${op.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                    <span className="tl-dot sale"><Icon name="cart" size={18} /></span>
+                    <div style={{ flex: 1 }}>
+                      <div className="bold">بيعة <span className="ltr">{saleNumber(op.number)}</span> · {op.byName} {op.flagged && <span className="badge b-low">تنبيه</span>}</div>
+                      <div className="small muted">{op.names.join(' + ')} · {count(op.pieces)} · {timeWhen(op.at)}</div>
+                    </div>
+                    <div className="bold tnum">{formatMoney(op.total)}</div>
+                  </a>
+                ) : op.kind === 'return' ? (
+                  <a className="tl-item" key={op.id} href={`/sales/${op.saleId}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                    <span className="tl-dot ret"><Icon name="ret" size={18} /></span>
+                    <div style={{ flex: 1 }}>
+                      <div className="bold">مرتجع <span className="ltr">{returnNumber(op.number)}</span> · {op.byName}</div>
+                      <div className="small muted">{op.names.join(' + ')} · {count(op.pieces)} · من البيعة <span className="ltr">{saleNumber(op.saleNumber)}</span> · {timeWhen(op.at)}</div>
+                    </div>
+                    <div className="bold tnum"><span className="ltr">−</span>{formatMoney(op.total)}</div>
+                  </a>
+                ) : (
+                  <a className="tl-item" key={op.id} href={`/purchases/${op.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                    <span className="tl-dot buy"><Icon name="box" size={18} /></span>
+                    <div style={{ flex: 1 }}>
+                      <div className="bold">شراء <span className="ltr">{purchaseNumber(op.number)}</span> · {op.byName} {op.cancelled && <span className="badge b-out">اتلغى</span>}</div>
+                      <div className="small muted">{op.names.join(' + ')} · {count(op.pieces)} · {op.supplierName ? `من ${op.supplierName}` : 'المورّد: مش فاكر'} · {dayMonth(op.purchasedOn)}</div>
+                    </div>
+                    <div className="bold tnum" style={op.cancelled ? { textDecoration: 'line-through' } : undefined}>{formatMoney(op.total)}</div>
+                  </a>
+                ),
+              )}
+            </div>
+          )}
+        </section>
+        <aside className="stack">
+          <Attention summary={summary} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** "محتاج انتباهك" (mockups/home-owner.html): today not closed yet, unseen alerts (block 05), products running low. */
+function Attention({ summary }: { summary: HomeSummary }) {
+  const { drawer, attention } = summary;
+  const moved = drawer.saleCount > 0 || drawer.cashOut > 0 || drawer.cashRefunds > 0;
+  const { alerts, low } = attention;
+  return (
+    <section className="card">
+      <h2 style={{ marginBottom: 12 }}>محتاج انتباهك</h2>
+      <div className="stack tight">
+        {!drawer.closed && moved && (
+          <div className="alert a-warn">
+            <Icon name="cash" size={18} />
+            <span><b>اليوم لسه ماتقفلش.</b> اعدّ الدرج قبل ما تمشي. <a href="/daily-close">اقفل اليوم</a></span>
           </div>
         )}
-      </section>
-    </div>
+        {alerts.unseen > 0 ? (
+          <div className="alert a-warn">
+            <Icon name="bell" size={18} />
+            <span>
+              <b>عندك {alertCount(alerts.unseen)} محتاجة مراجعة.</b> <a href="/alerts">افتح التنبيهات</a>
+              {alerts.top.map((a) => (
+                <span key={`${a.kind}-${a.sourceId}`} className="small" style={{ display: 'block', marginTop: 4 }}>• {alertTitle(a)}</span>
+              ))}
+            </span>
+          </div>
+        ) : (
+          <div className="alert a-ok"><Icon name="check" size={18} /><span>مفيش تنبيهات جديدة.</span></div>
+        )}
+        {low.map((p) => (
+          <a key={p.id} className="alert a-warn" href={`/products/${p.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Icon name="alert" size={18} />
+            <span><b>{p.name}</b> {p.onHand > 0 ? `فاضل منه ${pieces(p.onHand)} بس.` : 'خلص.'}</span>
+          </a>
+        ))}
+      </div>
+    </section>
   );
 }
 
